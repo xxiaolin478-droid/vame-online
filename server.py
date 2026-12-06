@@ -311,7 +311,7 @@ class GameRoom:
         self.phase = "LOBBY"  # LOBBY | PLAYING | RESULT
         self.connections: Dict[str, WebSocket] = {}
         self.lobby_humans: List[dict] = []
-        self.ai_configs: List[dict] = (settings.get("aiList") or [])[:7]
+        self.ai_configs: List[dict] = (settings.get("aiList") or [])[:10]
         self.match_count = 0
         self.chat_messages: List[dict] = []
         self.ai_task_running: bool = False
