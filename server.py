@@ -19,6 +19,8 @@ STATIC_DIR = BASE_DIR / "static"
 COAPPEAR_FILE = BASE_DIR / "共演表.xlsx"
 CHARACTER_FILE = BASE_DIR / "キャラ表2.xlsx"
 
+DISCONNECT_GRACE_SECONDS = 180  # 3分間継続切断で自動退室
+
 # --------- 起動時にExcelを省メモリモード（openpyxl read_only）で読み込み ---------
 print("Excelファイルを省メモリモードで読み込んでいます...")
 
@@ -131,11 +133,26 @@ for (anime, actor), coactors in _temp_coactors.items():
         anime_max_coactor_map[anime] = cnt
 
 del _temp_coactors
-gc.collect()
 
 for anime in anime_max_coactor_map:
     if anime_max_coactor_map[anime] <= 0:
         anime_max_coactor_map[anime] = 1
+
+# AI知識抽選用の基礎確率テーブルを起動時に1回だけ前計算
+actor_coappear_base: Dict[str, List[tuple]] = {}
+for a1, a2, anime in unique_occurrences_full:
+    c1 = coactor_count_map.get((anime, a1), 0)
+    c2 = coactor_count_map.get((anime, a2), 0)
+    mc = anime_max_coactor_map.get(anime, 1)
+    b1 = 0.5 + 0.5 * ((c1 / mc) ** 2)
+    b2 = 0.5 + 0.5 * ((c2 / mc) ** 2)
+    p_base = (b1 + b2) / 2.0
+    actor_coappear_base.setdefault(a1, []).append((a2, anime, p_base))
+
+del unique_occurrences_full
+del coactor_count_map
+del anime_max_coactor_map
+gc.collect()
 
 print(f"読み込み完了！ (全声優数: {len(all_actors)}名 / 全アニメ数: {len(all_animes)}作)")
 
@@ -148,6 +165,13 @@ def get_first_character(anime: str, actor: str) -> str:
 # --------- グローバル接続ユーザー＆全体チャット管理 ---------
 connected_users: Dict[str, dict] = {}
 global_chat_messages: List[dict] = []
+disconnect_timers: Dict[str, asyncio.Task] = {}
+
+
+def cancel_disconnect_timer(client_id: str):
+    task = disconnect_timers.pop(client_id, None)
+    if task and not task.done():
+        task.cancel()
 
 
 def now_jst_str() -> str:
@@ -243,6 +267,7 @@ async def broadcast_online_users():
             "status": get_user_status(u),
         }
         for u in connected_users.values()
+        if u.get("ws") is not None
     ]
     payload = json.dumps({"type": "ONLINE_USERS", "users": user_list}, ensure_ascii=False)
     for u in list(connected_users.values()):
@@ -286,9 +311,10 @@ class GameRoom:
         self.phase = "LOBBY"  # LOBBY | PLAYING | RESULT
         self.connections: Dict[str, WebSocket] = {}
         self.lobby_humans: List[dict] = []
-        self.ai_configs: List[dict] = settings.get("aiList", [])
+        self.ai_configs: List[dict] = (settings.get("aiList") or [])[:7]
         self.match_count = 0
         self.chat_messages: List[dict] = []
+        self.ai_task_running: bool = False
 
         # この部屋限りの一時カードリスト（部屋削除で破棄）
         raw_custom = settings.get("customActors") or []
@@ -302,7 +328,9 @@ class GameRoom:
 
         self.players: List[dict] = []
         self.voice_actors: List[str] = []
+        # 部屋全体で共有される山札（リフルされるまで使用済みカードは戻らない）
         self.deck: List[str] = []
+        self.deck_initialized: bool = False
         self.deck_refill_count = 0
         self.max_refill = 10
         self.field: List[str] = []
@@ -312,6 +340,7 @@ class GameRoom:
         self.used_anime: Set[str] = set()
         self.logs: List[str] = []
         self.ai_known_sets: Dict[int, Dict[tuple, Set[str]]] = {}
+        self.ai_co_counts: Dict[int, Dict[str, int]] = {}
 
     def add_chat(self, client_id: str, name: str, avatar: str, text: str, image: str = "", is_system: bool = False):
         self.chat_messages.append({
@@ -331,14 +360,29 @@ class GameRoom:
         if len(self.logs) > 60:
             self.logs.pop(0)
 
+    def _refill_deck(self) -> bool:
+        """現在手札や場に出ていないカードから山札を再構築（リフル）する"""
+        if self.deck_refill_count >= self.max_refill:
+            return False
+
+        in_play_cards: Set[str] = set(self.field)
+        for p in self.players:
+            if not p.get("leftRoom"):
+                in_play_cards.update(p.get("hand", []))
+
+        available = [va for va in self.voice_actors if va not in in_play_cards]
+        if not available:
+            available = self.voice_actors.copy()
+
+        self.deck = available
+        random.shuffle(self.deck)
+        self.deck_refill_count += 1
+        self.add_log(f"山札をリフル ({self.deck_refill_count}/{self.max_refill})")
+        return True
+
     def draw_card(self) -> Optional[str]:
         if not self.deck:
-            if self.deck_refill_count < self.max_refill:
-                self.deck = self.voice_actors.copy()
-                random.shuffle(self.deck)
-                self.deck_refill_count += 1
-                self.add_log(f"山札をリフル ({self.deck_refill_count}/{self.max_refill})")
-            else:
+            if not self._refill_deck():
                 return None
         return self.deck.pop()
 
@@ -356,9 +400,8 @@ class GameRoom:
             return sorted(list(res))
         else:
             known = self.ai_known_sets.get(pid, {})
-            res = set()
-            res.update(known.get((v1, v2), set()))
-            res.update(known.get((v2, v1), set()))
+            key = (v1, v2) if v1 <= v2 else (v2, v1)
+            res = known.get(key, set())
             return sorted(list(res))
 
     def start_game(self):
@@ -373,13 +416,29 @@ class GameRoom:
                 if a_str in valid_set and a_str not in seen_va:
                     seen_va.add(a_str)
                     merged.append(a_str)
-            self.voice_actors = merged
+            new_voice_actors = merged
         else:
             limit = max(4, min(int(self.settings.get("actorLimit", 220)), len(all_actors)))
-            self.voice_actors = list(dict.fromkeys(all_actors[:limit] + self.custom_actors))
+            new_voice_actors = list(dict.fromkeys(all_actors[:limit] + self.custom_actors))
 
-        if len(self.voice_actors) < 4:
-            self.voice_actors = list(dict.fromkeys(all_actors[:min(220, len(all_actors))] + self.custom_actors))
+        if len(new_voice_actors) < 4:
+            new_voice_actors = list(dict.fromkeys(all_actors[:min(220, len(all_actors))] + self.custom_actors))
+
+        # 使用カードプールが変わった場合、または未初期化の場合は山札を新規構築
+        if not self.deck_initialized or set(new_voice_actors) != set(self.voice_actors):
+            self.voice_actors = new_voice_actors
+            self.deck = self.voice_actors.copy()
+            random.shuffle(self.deck)
+            self.deck_refill_count = 0
+            self.deck_initialized = True
+        else:
+            # 同じ部屋での連戦時：前の試合で使ったカードは山札に戻さず続きから引く
+            self.voice_actors = new_voice_actors
+            if self.is_deck_completely_empty():
+                # リフル上限に達していた場合のみ新試合用に山札リセット
+                self.deck = self.voice_actors.copy()
+                random.shuffle(self.deck)
+                self.deck_refill_count = 0
 
         for h in self.lobby_humans:
             if h["id"] in connected_users:
@@ -410,7 +469,7 @@ class GameRoom:
                 "name": ai.get("name", f"AI-{idx+1}"),
                 "avatar": "",
                 "isAI": True,
-                "aiPct": float(ai.get("pct", 80)),
+                "aiPct": max(0.0, min(float(ai.get("pct", 80)), 100.0)),
                 "hand": [],
                 "usedAnime": [],
                 "finished": False,
@@ -418,37 +477,35 @@ class GameRoom:
                 "leftRoom": False,
             })
 
+        # 軽量化されたAI知識マップ＆共演相手数キャッシュ生成
         self.ai_known_sets = {}
+        self.ai_co_counts = {}
         va_set = set(self.voice_actors)
         for pid, p in enumerate(self.players):
             if not p["isAI"]:
                 continue
             pct = p["aiPct"]
             known_map: Dict[tuple, Set[str]] = {}
-            for a1, a2, anime in unique_occurrences_full:
-                if a1 not in va_set or a2 not in va_set:
-                    continue
-                c1 = coactor_count_map.get((anime, a1), 0)
-                c2 = coactor_count_map.get((anime, a2), 0)
-                mc = anime_max_coactor_map.get(anime, 1)
-                b1 = 0.5 + 0.5 * ((c1 / mc) ** 2)
-                b2 = 0.5 + 0.5 * ((c2 / mc) ** 2)
-                p_anime = pct * ((b1 + b2) / 2)
-                if random.random() * 100 < p_anime:
-                    known_map.setdefault((a1, a2), set()).add(anime)
-                    known_map.setdefault((a2, a1), set()).add(anime)
+            for a1 in self.voice_actors:
+                for a2, anime, p_base in actor_coappear_base.get(a1, ()):
+                    if a1 < a2 and a2 in va_set:
+                        if random.random() * 100.0 < pct * p_base:
+                            known_map.setdefault((a1, a2), set()).add(anime)
             self.ai_known_sets[pid] = known_map
 
-        self.deck = self.voice_actors.copy()
-        random.shuffle(self.deck)
-        self.deck_refill_count = 0
+            co_counter: Dict[str, int] = {va: 0 for va in self.voice_actors}
+            for x1, x2 in known_map.keys():
+                co_counter[x1] += 1
+                co_counter[x2] += 1
+            self.ai_co_counts[pid] = co_counter
+
         self.used_anime = set()
         self.logs = []
         self.turn = 1
         self.current_pid = 0
         self.acted_in_round = False
 
-        start_hand = int(self.settings.get("startHandSize", 5))
+        start_hand = max(1, min(int(self.settings.get("startHandSize", 5)), 15))
         for p in self.players:
             p["hand"] = [c for _ in range(start_hand) if (c := self.draw_card())]
 
@@ -457,7 +514,7 @@ class GameRoom:
         mode_label = "宣言モード" if self.settings.get("declareMode", False) else "選択モード"
         custom_note = f" / 一時カード: {len(self.custom_actors)}枚" if self.custom_actors else ""
         self.add_log(
-            f"第{self.match_count}戦 開始！（{mode_label} / 使用カード: {len(self.voice_actors)}枚{custom_note} / 順番シャッフル済）"
+            f"第{self.match_count}戦 開始！（{mode_label} / 使用カード: {len(self.voice_actors)}枚{custom_note} / 残り山札: {len(self.deck)}枚）"
         )
 
     def get_state_for_client(self, client_id: str) -> dict:
@@ -559,8 +616,8 @@ class GameRoom:
 
     def check_victory_and_advance(self):
         endless = bool(self.settings.get("endlessMode", False))
-        start_hand = int(self.settings.get("startHandSize", 5))
-        extra_card = int(self.settings.get("extraCard", 3))
+        start_hand = max(1, min(int(self.settings.get("startHandSize", 5)), 15))
+        extra_card = max(1, min(int(self.settings.get("extraCard", 3)), 15))
         end_limit = start_hand + extra_card
         n = len(self.players)
 
@@ -618,33 +675,38 @@ class GameRoom:
         p = self.players[pid]
         hand = p["hand"]
         endless = bool(self.settings.get("endlessMode", False))
-        start_hand = int(self.settings.get("startHandSize", 5))
-        end_limit = start_hand + int(self.settings.get("extraCard", 3))
+        start_hand = max(1, min(int(self.settings.get("startHandSize", 5)), 15))
+        end_limit = start_hand + max(1, min(int(self.settings.get("extraCard", 3)), 15))
 
         best_move = None
         best_score = -9999.0
+        co_counter = self.ai_co_counts.get(pid, {})
+        total_va = len(self.voice_actors)
 
         for h in hand:
+            rem = len(hand) - 1
+            base_score = 0.0
+            if not endless:
+                if rem == 0:
+                    base_score += 1000.0
+                base_score += (start_hand - rem) * 50.0
+            else:
+                base_score += (end_limit - rem) * 30.0
+                if rem == 1:
+                    base_score += 20.0
+
+            co_cnt = co_counter.get(h, 0)
+            base_score += (total_va - co_cnt) * 0.1
+
+            if base_score <= best_score:
+                continue
+
             for f_idx, fc in enumerate(self.field):
                 valid = self.find_common_anime(h, fc, pid)
-                for anime in valid:
-                    rem = len(hand) - 1
-                    score = 0.0
-                    if not endless:
-                        if rem == 0:
-                            score += 1000
-                        score += (start_hand - rem) * 50
-                    else:
-                        score += (end_limit - rem) * 30
-                        if rem == 1:
-                            score += 20
-                    co_cnt = sum(
-                        1 for va in self.voice_actors if va != h and self.find_common_anime(h, va, pid)
-                    )
-                    score += (len(self.voice_actors) - co_cnt) * 0.1
-                    if score > best_score:
-                        best_score = score
-                        best_move = (h, f_idx, anime)
+                if valid:
+                    best_score = base_score
+                    best_move = (h, f_idx, valid[0])
+                    break
 
         if best_move:
             h, f_idx, anime = best_move
@@ -687,13 +749,23 @@ def gen_room_id() -> str:
 
 
 async def run_ai_turns_if_needed(room: GameRoom):
-    while room.phase == "PLAYING" and room.players[room.current_pid]["isAI"]:
-        await asyncio.sleep(0.8)
-        room.execute_ai_single_step()
-        await room.broadcast()
+    if room.ai_task_running:
+        return
+    room.ai_task_running = True
+    try:
+        while room.phase == "PLAYING" and room.players[room.current_pid]["isAI"]:
+            await asyncio.sleep(0.8)
+            if room.phase != "PLAYING" or not room.players[room.current_pid]["isAI"]:
+                break
+            await asyncio.to_thread(room.execute_ai_single_step)
+            await room.broadcast()
+    finally:
+        room.ai_task_running = False
 
 
 async def remove_user_from_room(client_id: str, room: GameRoom):
+    cancel_disconnect_timer(client_id)
+
     u_info = connected_users.get(client_id, {})
     leaver_name = u_info.get("name") or next(
         (h["name"] for h in room.lobby_humans if h["id"] == client_id),
@@ -716,7 +788,6 @@ async def remove_user_from_room(client_id: str, room: GameRoom):
         if p["id"] == client_id and not p.get("leftRoom"):
             p["leftRoom"] = True
             p["finished"] = True
-            p["rank"] = len(room.players)
             room.add_log(f"🚪 {p['name']} がルームを退出しました（最下位扱い）。")
 
     leavers = [x for x in room.players if x.get("leftRoom")]
@@ -732,11 +803,13 @@ async def remove_user_from_room(client_id: str, room: GameRoom):
         new_host_name = room.lobby_humans[0]["name"]
         room.add_chat("system", "システム", "", f"👑 {new_host_name} さんが新しいホストになりました", is_system=True)
 
-    if client_id in connected_users and connected_users[client_id].get("room_id") == room.room_id:
-        connected_users[client_id]["room_id"] = None
+    if client_id in connected_users:
+        if connected_users[client_id].get("room_id") == room.room_id:
+            connected_users[client_id]["room_id"] = None
+        if connected_users[client_id].get("ws") is None:
+            del connected_users[client_id]
 
     if not room.lobby_humans and not room.connections:
-        # 部屋が空になったら一時カード情報ごと完全に破棄
         room.custom_actors.clear()
         rooms.pop(room.room_id, None)
         await broadcast_online_users()
@@ -753,6 +826,26 @@ async def remove_user_from_room(client_id: str, room: GameRoom):
                 asyncio.create_task(run_ai_turns_if_needed(room))
 
         await room.broadcast()
+
+
+async def schedule_auto_leave_on_disconnect(client_id: str, room_id: str):
+    """3分間継続して接続が切れた場合、自動で退室させる"""
+    try:
+        await asyncio.sleep(DISCONNECT_GRACE_SECONDS)
+        disconnect_timers.pop(client_id, None)
+
+        room = rooms.get(room_id)
+        if not room:
+            u = connected_users.get(client_id)
+            if u and u.get("ws") is None:
+                del connected_users[client_id]
+            return
+
+        # まだ再接続していない場合のみ自動退室
+        if client_id not in room.connections:
+            await remove_user_from_room(client_id, room)
+    except asyncio.CancelledError:
+        pass
 
 
 @app.get("/")
@@ -779,7 +872,11 @@ async def websocket_endpoint(ws: WebSocket):
     try:
         while True:
             raw = await ws.receive_text()
-            data = json.loads(raw)
+            try:
+                data = json.loads(raw)
+            except json.JSONDecodeError:
+                continue
+
             action = data.get("action")
 
             if action == "PING":
@@ -791,6 +888,8 @@ async def websocket_endpoint(ws: WebSocket):
                 if not incoming_id:
                     continue
                 client_id = incoming_id
+                cancel_disconnect_timer(client_id)
+
                 name = data.get("playerName", "").strip() or f"プレイヤー_{client_id[-4:]}"
                 avatar = data.get("avatar", "")[:35000]
                 is_first_login = bool(data.get("isFirstLogin", False))
@@ -818,12 +917,13 @@ async def websocket_endpoint(ws: WebSocket):
                 )
                 if room_id and room_id in rooms:
                     r = rooms[room_id]
+                    r.connections[client_id] = ws
+                    current_room = r
                     for h in r.lobby_humans:
                         if h["id"] == client_id:
                             h["name"] = name
                             h["avatar"] = avatar
-                    if r.phase == "LOBBY":
-                        await r.broadcast()
+                    await r.broadcast()
                 await broadcast_online_users()
                 if is_first_login:
                     await broadcast_user_login_toast(client_id, name, avatar)
@@ -870,6 +970,8 @@ async def websocket_endpoint(ws: WebSocket):
             if action == "CREATE_ROOM":
                 if not client_id:
                     client_id = str(data.get("clientId", "")).strip()
+                cancel_disconnect_timer(client_id)
+
                 name = data.get("playerName", "").strip() or f"プレイヤー_{client_id[-4:]}"
                 avatar = data.get("avatar", "")[:35000]
 
@@ -891,7 +993,7 @@ async def websocket_endpoint(ws: WebSocket):
                     await remove_user_from_room(client_id, current_room)
                     current_room = None
 
-                settings = data["settings"]
+                settings = data.get("settings") or {}
                 room_name = str(settings.get("roomName", "")).strip()[:40] or f"{name}の部屋"
                 room_desc = str(settings.get("roomDesc", "")).strip()[:100]
 
@@ -914,6 +1016,8 @@ async def websocket_endpoint(ws: WebSocket):
             elif action == "JOIN_ROOM":
                 if not client_id:
                     client_id = str(data.get("clientId", "")).strip()
+                cancel_disconnect_timer(client_id)
+
                 rid = data.get("roomId", "").strip()
                 name = data.get("playerName", "").strip() or f"プレイヤー_{client_id[-4:]}"
                 avatar = data.get("avatar", "")[:35000]
@@ -968,6 +1072,8 @@ async def websocket_endpoint(ws: WebSocket):
                 incoming_id = str(data.get("clientId", "")).strip()
                 if incoming_id:
                     client_id = incoming_id
+                cancel_disconnect_timer(client_id)
+
                 rid = data.get("roomId", "")
                 name = data.get("playerName", "").strip()
                 avatar = data.get("avatar", "")[:35000]
@@ -999,7 +1105,7 @@ async def websocket_endpoint(ws: WebSocket):
 
             elif action in ("START_GAME", "RESTART_GAME") and current_room:
                 if client_id == current_room.host_id:
-                    current_room.start_game()
+                    await asyncio.to_thread(current_room.start_game)
                     await current_room.broadcast()
                     asyncio.create_task(run_ai_turns_if_needed(current_room))
 
@@ -1107,10 +1213,27 @@ async def websocket_endpoint(ws: WebSocket):
             u_info = connected_users.get(client_id, {})
             disc_name = u_info.get("name", "")
             if disc_name:
-                current_room.add_chat("system", "システム", "", f"📴 {disc_name} さんの接続が切れました", is_system=True)
+                current_room.add_chat(
+                    "system",
+                    "システム",
+                    "",
+                    f"📴 {disc_name} さんの接続が切れました（3分以内に再接続しない場合自動退室します）",
+                    is_system=True,
+                )
                 await current_room.broadcast_chat_only()
+
+            # 3分間継続切断で自動退室するタイマーを開始
+            cancel_disconnect_timer(client_id)
+            disconnect_timers[client_id] = asyncio.create_task(
+                schedule_auto_leave_on_disconnect(client_id, current_room.room_id)
+            )
+
         if client_id in connected_users and connected_users[client_id].get("ws") is ws:
-            del connected_users[client_id]
+            if current_room and current_room.room_id in rooms:
+                # 部屋に所属中は3分間の猶予期間中room_idを保持（wsのみNoneにする）
+                connected_users[client_id]["ws"] = None
+            else:
+                del connected_users[client_id]
             await broadcast_online_users()
 
 
