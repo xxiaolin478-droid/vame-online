@@ -3134,7 +3134,7 @@
           html += `<div class="ai100-best-box">`;
           html += `<div style="font-weight:bold;color:var(--primary);margin-bottom:4px;">🤖 このシーンにおける AIの最善手</div>`;
           if (best) {
-            html += `<div><strong>${escapeHtml(best.handCard)}</strong>（${escapeHtml(best.roleHand)}）を場の <strong>${escapeHtml(best.fieldCard)}</strong>（${escapeHtml(best.roleField)}）に重ねる</div>`;
+            html += `<div><strong>${escapeHtml(best.handCard)}</strong>を場の <strong>${escapeHtml(best.fieldCard)}</strong>に重ねる</div>`;
           } else {
             html += `<div>出せるカードがないため <strong>パス（手札交換）</strong> が最善手</div>`;
           }
