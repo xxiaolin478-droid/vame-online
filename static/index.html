@@ -1364,7 +1364,7 @@
         <!-- ホスト用：次戦ルール・使用カード設定変更アコーディオン -->
         <div id="rematchSettingsWrapper" class="hidden">
           <button type="button" class="accordion-toggle" onclick="toggleRematchSettingsAccordion()">
-            <span>⚙️ 次戦のルール・使用カード設定を変更する（ホスト専用）</span>
+            <span>⚙️ 次戦の設定を変更する</span>
             <span id="rematchSettingsArrow">▼ 開く</span>
           </button>
 
@@ -3116,31 +3116,26 @@
           html += `</div></div>`;
 
           // そのターンの全プレイヤーの手札
+          // そのターンの手番プレイヤーの手札のみ表示
+          const actorPlayer = (snap.players || []).find(sp => sp.pid === snap.actorPid);
           html += `<div class="replay-section-box">`;
-          html += `<div class="replay-sub-title">🎴 このターンの各プレイヤーの手札</div>`;
-          html += `<div class="spectator-hands-grid" style="margin-bottom:0;">`;
-          (snap.players || []).forEach(sp => {
-            const isActor = sp.pid === snap.actorPid;
-            const av = getAvatarSrc(sp.avatar, sp.isAI);
-            const cardsHtml = (sp.hand || []).map(c => `<span class="mini-card-tag">${escapeHtml(c)}</span>`).join("");
-            html += `
-              <div class="spec-player-box ${isActor ? "active-turn" : ""}">
-                <div class="user-inline" style="font-weight:bold;font-size:0.84rem;">
-                  <img class="avatar-sm" src="${av}" />
-                  <span>${sp.pid + 1}. ${escapeHtml(sp.name)} (${(sp.hand || []).length}枚) ${isActor ? "◀ 手番" : ""}</span>
-                </div>
-                <div class="spec-cards-mini">${cardsHtml || '<span style="color:var(--muted);font-size:0.76rem;">手札なし</span>'}</div>
-              </div>
-            `;
-          });
-          html += `</div></div>`;
+          html += `<div class="replay-sub-title">🎴 このターンの手札（${escapeHtml(snap.actorName)}）</div>`;
+          if (actorPlayer) {
+            const cardsHtml = (actorPlayer.hand || [])
+              .map(c => `<div class="actor-card" style="cursor:default;padding:10px 12px;min-width:105px;">${escapeHtml(c)}</div>`)
+              .join("");
+            html += `<div class="cards-row" style="margin-top:4px;">${cardsHtml || '<span style="color:var(--muted);font-size:0.82rem;">手札なし</span>'}</div>`;
+          } else {
+            html += `<div style="font-size:0.82rem;color:var(--muted);">手札データがありません</div>`;
+          }
+          html += `</div>`;
 
           // AI（知識率100%）の最善手
           const best = snap.bestAi100Move;
           html += `<div class="ai100-best-box">`;
-          html += `<div style="font-weight:bold;color:var(--primary);margin-bottom:4px;">🤖 このシーンにおける AI（知識率100%）の最善手</div>`;
+          html += `<div style="font-weight:bold;color:var(--primary);margin-bottom:4px;">🤖 このシーンにおける AIの最善手</div>`;
           if (best) {
-            html += `<div><strong>${escapeHtml(best.handCard)}</strong>（${escapeHtml(best.roleHand)}）を場の <strong>${escapeHtml(best.fieldCard)}</strong>（${escapeHtml(best.roleField)}）に重ねて <strong>『${escapeHtml(best.anime)}』</strong> を宣言</div>`;
+            html += `<div><strong>${escapeHtml(best.handCard)}</strong>（${escapeHtml(best.roleHand)}）を場の <strong>${escapeHtml(best.fieldCard)}</strong>（${escapeHtml(best.roleField)}）に重ねる</div>`;
           } else {
             html += `<div>出せるカードがないため <strong>パス（手札交換）</strong> が最善手</div>`;
           }
@@ -3149,7 +3144,7 @@
           // その手番で使えたアニメ・組み合わせ一覧
           const combos = snap.usableCombos || [];
           html += `<div class="replay-section-box" style="margin-bottom:0;">`;
-          html += `<div class="replay-sub-title">🎬 ${escapeHtml(snap.actorName)} の手札で使えたアニメ・組み合わせ一覧（${combos.length}通り）</div>`;
+          html += `<div class="replay-sub-title">🎬 ${escapeHtml(snap.actorName)} が使えたアニメ・組み合わせ一覧（${combos.length}通り）</div>`;
           if (combos.length === 0) {
             html += `<div style="font-size:0.82rem;color:var(--muted);">データベース上で一致する共演アニメはありませんでした。</div>`;
           } else {
