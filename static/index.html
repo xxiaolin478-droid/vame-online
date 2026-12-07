@@ -3115,7 +3115,6 @@
           });
           html += `</div></div>`;
 
-          // そのターンの全プレイヤーの手札
           // そのターンの手番プレイヤーの手札のみ表示
           const actorPlayer = (snap.players || []).find(sp => sp.pid === snap.actorPid);
           html += `<div class="replay-section-box">`;
