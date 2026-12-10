@@ -36,6 +36,22 @@ WIN_TIERS = [
     ("auto_win_5", "500勝の絶対王者", 500, "red"),
 ]
 
+LOGIN_DAY_TIERS = [
+    ("auto_login_1", "旅立ちの一歩", 1, "green"),
+    ("auto_login_2", "週間常連", 7, "blue"),
+    ("auto_login_3", "月間プレイヤー", 30, "silver"),
+    ("auto_login_4", "季節の住人", 100, "gold"),
+    ("auto_login_5", "一年の軌跡", 365, "red"),
+]
+
+SPECTATE_TIERS = [
+    ("auto_spec_1", "観戦ビギナー", 1, "green"),
+    ("auto_spec_2", "客席の目撃者", 10, "blue"),
+    ("auto_spec_3", "盤面ウォッチャー", 30, "silver"),
+    ("auto_spec_4", "名勝負の証人", 75, "gold"),
+    ("auto_spec_5", "観戦の守護神", 150, "red"),
+]
+
 ANIME_MASTER_TIERS = [
     (1, "見習い", 3, "green"),
     (2, "熟練", 10, "blue"),
@@ -52,10 +68,39 @@ ACTOR_FAN_TIERS = [
     (5, "魂の伴侶", 500, "red"),
 ]
 
+MAX_LOGIN_DAYS = 365
+MAX_FRIENDS = 100
+MAX_FAVORITE_DECKS = 5
+
 
 def now_jst_full() -> str:
     jst = datetime.timezone(datetime.timedelta(hours=9))
     return datetime.datetime.now(jst).strftime("%Y-%m-%d %H:%M")
+
+
+def today_jst_date() -> str:
+    jst = datetime.timezone(datetime.timedelta(hours=9))
+    return datetime.datetime.now(jst).strftime("%Y-%m-%d")
+
+
+def compute_ghost_level_info(stats: Dict[str, Any]) -> Dict[str, Any]:
+    anime_counts = stats.get("anime_counts", {}) or {}
+    actor_counts = stats.get("actor_counts", {}) or {}
+    distinct_animes = sum(1 for v in anime_counts.values() if int(v) > 0)
+    total_anime_uses = sum(int(v) for v in anime_counts.values() if int(v) > 0)
+    distinct_actors = sum(1 for v in actor_counts.values() if int(v) > 0)
+
+    exp = distinct_animes * 15 + total_anime_uses * 4 + distinct_actors * 2
+    level = 1 + int((exp / 12.0) ** 0.55)
+    level = max(1, min(99, level))
+    next_exp = int(((level) ** (1.0 / 0.55)) * 12.0)
+    return {
+        "level": level,
+        "exp": exp,
+        "nextExp": max(exp + 1, next_exp),
+        "distinctAnimes": distinct_animes,
+        "totalAnimeUses": total_anime_uses,
+    }
 
 
 def default_user_record(client_id: str, name: str = "") -> Dict[str, Any]:
@@ -67,8 +112,20 @@ def default_user_record(client_id: str, name: str = "") -> Dict[str, Any]:
         "bio": "",
         "equipped_title": "",
         "equipped_color": "gold",
+        "equipped_titles": [],
         "titles": [],
+        "privacy": {
+            "show_stats": True,
+            "show_animes": True,
+            "show_actors": True,
+        },
+        "friends": [],
+        "friend_requests_in": [],
+        "friend_requests_out": [],
+        "favorite_decks": [],
         "login_count": 0,
+        "login_days": 0,
+        "last_login_date": "",
         "first_login_at": now_s,
         "last_login_at": now_s,
         "is_muted": False,
@@ -78,6 +135,7 @@ def default_user_record(client_id: str, name: str = "") -> Dict[str, Any]:
             "wins": 0,
             "rank_sum": 0,
             "total_turns": 0,
+            "spectate_count": 0,
             "pass_count": 0,
             "keep_one_opportunities": 0,
             "keep_one_count": 0,
@@ -137,13 +195,19 @@ async def init_db():
                     await cur.execute("""
                         CREATE TABLE IF NOT EXISTS users (
                             client_id TEXT PRIMARY KEY,
-                            transfer_code TEXT UNIQUE,
+                            transfer_code TEXT,
                             name TEXT NOT NULL,
                             bio TEXT NOT NULL DEFAULT '',
                             equipped_title TEXT NOT NULL DEFAULT '',
+                            equipped_titles_json TEXT NOT NULL DEFAULT '[]',
+                            privacy_json TEXT NOT NULL DEFAULT '{"show_stats":true,"show_animes":true,"show_actors":true}',
+                            friends_json TEXT NOT NULL DEFAULT '{"friends":[],"in":[],"out":[]}',
+                            fav_decks_json TEXT NOT NULL DEFAULT '[]',
                             titles_json TEXT NOT NULL DEFAULT '[]',
                             stats_json TEXT NOT NULL DEFAULT '{}',
                             login_count INTEGER NOT NULL DEFAULT 0,
+                            login_days INTEGER NOT NULL DEFAULT 0,
+                            last_login_date TEXT NOT NULL DEFAULT '',
                             first_login_at TEXT NOT NULL DEFAULT '',
                             last_login_at TEXT NOT NULL DEFAULT '',
                             is_muted BOOLEAN NOT NULL DEFAULT FALSE,
@@ -151,16 +215,25 @@ async def init_db():
                             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                         );
                     """)
-                    # 既存テーブルへのカラム自動追加マイグレーション
                     alter_stmts = [
+                        "ALTER TABLE users DROP CONSTRAINT IF EXISTS users_transfer_code_key;",
+                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS equipped_titles_json TEXT NOT NULL DEFAULT '[]';",
+                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS privacy_json TEXT NOT NULL DEFAULT '{\"show_stats\":true,\"show_animes\":true,\"show_actors\":true}';",
+                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS friends_json TEXT NOT NULL DEFAULT '{\"friends\":[],\"in\":[],\"out\":[]}';",
+                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS fav_decks_json TEXT NOT NULL DEFAULT '[]';",
                         "ALTER TABLE users ADD COLUMN IF NOT EXISTS login_count INTEGER NOT NULL DEFAULT 0;",
+                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS login_days INTEGER NOT NULL DEFAULT 0;",
+                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_date TEXT NOT NULL DEFAULT '';",
                         "ALTER TABLE users ADD COLUMN IF NOT EXISTS first_login_at TEXT NOT NULL DEFAULT '';",
                         "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TEXT NOT NULL DEFAULT '';",
                         "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_muted BOOLEAN NOT NULL DEFAULT FALSE;",
                         "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_banned BOOLEAN NOT NULL DEFAULT FALSE;",
                     ]
                     for stmt in alter_stmts:
-                        await cur.execute(stmt)
+                        try:
+                            await cur.execute(stmt)
+                        except Exception:
+                            pass
 
                     await cur.execute("""
                         CREATE TABLE IF NOT EXISTS ghost_events (
@@ -187,7 +260,6 @@ async def init_db():
                     await cur.execute(
                         "ALTER TABLE gm_messages ADD COLUMN IF NOT EXISTS is_read BOOLEAN NOT NULL DEFAULT FALSE;"
                     )
-
                     await cur.execute("""
                         CREATE TABLE IF NOT EXISTS unregistered_logs (
                             log_id TEXT PRIMARY KEY,
@@ -227,25 +299,63 @@ async def close_db():
             pass
 
 
+def _normalize_equipped_titles(raw_eq_list: Any, single_eq: str, titles: List[Dict[str, Any]]) -> List[Dict[str, str]]:
+    title_color_map = {t.get("label"): t.get("color", "gold") for t in titles if t.get("label")}
+    result: List[Dict[str, str]] = []
+    seen: set = set()
+
+    if isinstance(raw_eq_list, list):
+        for item in raw_eq_list:
+            if isinstance(item, dict):
+                lbl = str(item.get("label") or "").strip()
+            else:
+                lbl = str(item or "").strip()
+            if lbl and lbl in title_color_map and lbl not in seen:
+                seen.add(lbl)
+                result.append({"label": lbl, "color": title_color_map[lbl]})
+            if len(result) >= 3:
+                break
+
+    if single_eq and single_eq in title_color_map and single_eq not in seen and len(result) < 3:
+        result.insert(0, {"label": single_eq, "color": title_color_map[single_eq]})
+
+    return result[:3]
+
+
 def _merge_user_defaults(row_dict: Dict[str, Any]) -> Dict[str, Any]:
     base = default_user_record(row_dict["client_id"], row_dict.get("name", ""))
     base["transfer_code"] = row_dict.get("transfer_code") or ""
     base["bio"] = row_dict.get("bio") or ""
-    base["equipped_title"] = row_dict.get("equipped_title") or ""
     base["titles"] = row_dict.get("titles") or []
+
+    raw_priv = row_dict.get("privacy") or {}
+    base["privacy"] = {
+        "show_stats": bool(raw_priv.get("show_stats", True)),
+        "show_animes": bool(raw_priv.get("show_animes", True)),
+        "show_actors": bool(raw_priv.get("show_actors", True)),
+    }
+
+    eq_list = _normalize_equipped_titles(
+        row_dict.get("equipped_titles"),
+        row_dict.get("equipped_title") or "",
+        base["titles"],
+    )
+    base["equipped_titles"] = eq_list
+    base["equipped_title"] = eq_list[0]["label"] if eq_list else ""
+    base["equipped_color"] = eq_list[0]["color"] if eq_list else "gold"
+
+    base["friends"] = list(dict.fromkeys(row_dict.get("friends") or []))
+    base["friend_requests_in"] = list(dict.fromkeys(row_dict.get("friend_requests_in") or []))
+    base["friend_requests_out"] = list(dict.fromkeys(row_dict.get("friend_requests_out") or []))
+    base["favorite_decks"] = (row_dict.get("favorite_decks") or [])[:MAX_FAVORITE_DECKS]
+
     base["login_count"] = int(row_dict.get("login_count") or 0)
+    base["login_days"] = min(MAX_LOGIN_DAYS, int(row_dict.get("login_days") or 0))
+    base["last_login_date"] = row_dict.get("last_login_date") or ""
     base["first_login_at"] = row_dict.get("first_login_at") or base["first_login_at"]
     base["last_login_at"] = row_dict.get("last_login_at") or base["last_login_at"]
     base["is_muted"] = bool(row_dict.get("is_muted", False))
     base["is_banned"] = bool(row_dict.get("is_banned", False))
-
-    eq = base["equipped_title"]
-    found_color = "gold"
-    for t in base["titles"]:
-        if t.get("label") == eq:
-            found_color = t.get("color", "gold")
-            break
-    base["equipped_color"] = found_color
 
     st = row_dict.get("stats") or {}
     for k, v in base["stats"].items():
@@ -257,47 +367,57 @@ def _merge_user_defaults(row_dict: Dict[str, Any]) -> Dict[str, Any]:
 
 async def get_or_create_user(client_id: str, name: str = "", record_login: bool = False) -> Dict[str, Any]:
     now_s = now_jst_full()
+    today_s = today_jst_date()
     if USE_POSTGRES and pool:
         try:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
                     await cur.execute(
                         """
-                        SELECT client_id, transfer_code, name, bio, equipped_title, titles_json, stats_json,
-                               login_count, first_login_at, last_login_at, is_muted, is_banned
+                        SELECT client_id, transfer_code, name, bio, equipped_title, equipped_titles_json,
+                               privacy_json, friends_json, fav_decks_json, titles_json, stats_json,
+                               login_count, login_days, last_login_date, first_login_at, last_login_at,
+                               is_muted, is_banned
                         FROM users WHERE client_id = %s
                         """,
                         (client_id,),
                     )
                     row = await cur.fetchone()
                     if row:
+                        f_obj = json.loads(row[7] or "{}")
                         user = _merge_user_defaults({
                             "client_id": row[0],
                             "transfer_code": row[1],
                             "name": name or row[2],
                             "bio": row[3],
                             "equipped_title": row[4],
-                            "titles": json.loads(row[5] or "[]"),
-                            "stats": json.loads(row[6] or "{}"),
-                            "login_count": row[7],
-                            "first_login_at": row[8] or now_s,
-                            "last_login_at": row[9] or now_s,
-                            "is_muted": row[10],
-                            "is_banned": row[11],
+                            "equipped_titles": json.loads(row[5] or "[]"),
+                            "privacy": json.loads(row[6] or "{}"),
+                            "friends": f_obj.get("friends", []),
+                            "friend_requests_in": f_obj.get("in", []),
+                            "friend_requests_out": f_obj.get("out", []),
+                            "favorite_decks": json.loads(row[8] or "[]"),
+                            "titles": json.loads(row[9] or "[]"),
+                            "stats": json.loads(row[10] or "{}"),
+                            "login_count": row[11],
+                            "login_days": row[12],
+                            "last_login_date": row[13] or "",
+                            "first_login_at": row[14] or now_s,
+                            "last_login_at": row[15] or now_s,
+                            "is_muted": row[16],
+                            "is_banned": row[17],
                         })
                         if record_login:
                             user["login_count"] += 1
                             user["last_login_at"] = now_s
-                            if not row[8]:
+                            if not row[14]:
                                 user["first_login_at"] = now_s
-                            await cur.execute(
-                                """
-                                UPDATE users
-                                SET name = %s, login_count = %s, first_login_at = %s, last_login_at = %s, updated_at = CURRENT_TIMESTAMP
-                                WHERE client_id = %s
-                                """,
-                                (user["name"], user["login_count"], user["first_login_at"], user["last_login_at"], client_id),
-                            )
+                            if user["last_login_date"] != today_s:
+                                user["last_login_date"] = today_s
+                                if user["login_days"] < MAX_LOGIN_DAYS:
+                                    user["login_days"] += 1
+                            evaluate_auto_titles(user)
+                            await save_user(user)
                         elif name and name != row[2]:
                             await cur.execute(
                                 "UPDATE users SET name = %s, updated_at = CURRENT_TIMESTAMP WHERE client_id = %s",
@@ -306,28 +426,14 @@ async def get_or_create_user(client_id: str, name: str = "", record_login: bool 
                         return user
                     else:
                         user = default_user_record(client_id, name)
-                        user["login_count"] = 1 if record_login else 0
+                        if record_login:
+                            user["login_count"] = 1
+                            user["login_days"] = 1
+                            user["last_login_date"] = today_s
                         user["first_login_at"] = now_s
                         user["last_login_at"] = now_s
-                        await cur.execute(
-                            """
-                            INSERT INTO users (client_id, transfer_code, name, bio, equipped_title, titles_json, stats_json,
-                                               login_count, first_login_at, last_login_at, is_muted, is_banned)
-                            VALUES (%s, NULL, %s, %s, %s, %s, %s, %s, %s, %s, FALSE, FALSE)
-                            ON CONFLICT (client_id) DO NOTHING
-                            """,
-                            (
-                                user["client_id"],
-                                user["name"],
-                                user["bio"],
-                                user["equipped_title"],
-                                json.dumps(user["titles"], ensure_ascii=False),
-                                json.dumps(user["stats"], ensure_ascii=False),
-                                user["login_count"],
-                                user["first_login_at"],
-                                user["last_login_at"],
-                            ),
-                        )
+                        evaluate_auto_titles(user)
+                        await save_user(user)
                         return user
         except Exception as e:
             print(f"DB get_or_create_user エラー（フォールバック）: {e}")
@@ -343,6 +449,11 @@ async def get_or_create_user(client_id: str, name: str = "", record_login: bool 
         if record_login:
             user["login_count"] += 1
             user["last_login_at"] = now_s
+            if user["last_login_date"] != today_s:
+                user["last_login_date"] = today_s
+                if user["login_days"] < MAX_LOGIN_DAYS:
+                    user["login_days"] += 1
+            evaluate_auto_titles(user)
             changed = True
         if changed:
             users[client_id] = user
@@ -350,7 +461,11 @@ async def get_or_create_user(client_id: str, name: str = "", record_login: bool 
         return user
 
     user = default_user_record(client_id, name)
-    user["login_count"] = 1 if record_login else 0
+    if record_login:
+        user["login_count"] = 1
+        user["login_days"] = 1
+        user["last_login_date"] = today_s
+    evaluate_auto_titles(user)
     users[client_id] = user
     _save_local_json(db)
     return user
@@ -358,24 +473,51 @@ async def get_or_create_user(client_id: str, name: str = "", record_login: bool 
 
 async def save_user(user: Dict[str, Any]):
     cid = user["client_id"]
-    t_code = (user.get("transfer_code") or "").strip() or None
+    t_code = (user.get("transfer_code") or "").strip()
+    eq_list = _normalize_equipped_titles(
+        user.get("equipped_titles"),
+        user.get("equipped_title") or "",
+        user.get("titles", []),
+    )
+    user["equipped_titles"] = eq_list
+    user["equipped_title"] = eq_list[0]["label"] if eq_list else ""
+    user["equipped_color"] = eq_list[0]["color"] if eq_list else "gold"
+    user["login_days"] = min(MAX_LOGIN_DAYS, int(user.get("login_days") or 0))
+
+    f_json = json.dumps(
+        {
+            "friends": user.get("friends", []),
+            "in": user.get("friend_requests_in", []),
+            "out": user.get("friend_requests_out", []),
+        },
+        ensure_ascii=False,
+    )
+
     if USE_POSTGRES and pool:
         try:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
                     await cur.execute(
                         """
-                        INSERT INTO users (client_id, transfer_code, name, bio, equipped_title, titles_json, stats_json,
-                                           login_count, first_login_at, last_login_at, is_muted, is_banned, updated_at)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+                        INSERT INTO users (client_id, transfer_code, name, bio, equipped_title, equipped_titles_json,
+                                           privacy_json, friends_json, fav_decks_json, titles_json, stats_json,
+                                           login_count, login_days, last_login_date, first_login_at, last_login_at,
+                                           is_muted, is_banned, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
                         ON CONFLICT (client_id) DO UPDATE SET
                             transfer_code = EXCLUDED.transfer_code,
                             name = EXCLUDED.name,
                             bio = EXCLUDED.bio,
                             equipped_title = EXCLUDED.equipped_title,
+                            equipped_titles_json = EXCLUDED.equipped_titles_json,
+                            privacy_json = EXCLUDED.privacy_json,
+                            friends_json = EXCLUDED.friends_json,
+                            fav_decks_json = EXCLUDED.fav_decks_json,
                             titles_json = EXCLUDED.titles_json,
                             stats_json = EXCLUDED.stats_json,
                             login_count = EXCLUDED.login_count,
+                            login_days = EXCLUDED.login_days,
+                            last_login_date = EXCLUDED.last_login_date,
                             first_login_at = EXCLUDED.first_login_at,
                             last_login_at = EXCLUDED.last_login_at,
                             is_muted = EXCLUDED.is_muted,
@@ -388,9 +530,15 @@ async def save_user(user: Dict[str, Any]):
                             user["name"],
                             user.get("bio", "")[:100],
                             user.get("equipped_title", ""),
+                            json.dumps(eq_list, ensure_ascii=False),
+                            json.dumps(user.get("privacy", {}), ensure_ascii=False),
+                            f_json,
+                            json.dumps(user.get("favorite_decks", [])[:MAX_FAVORITE_DECKS], ensure_ascii=False),
                             json.dumps(user.get("titles", []), ensure_ascii=False),
                             json.dumps(user.get("stats", {}), ensure_ascii=False),
                             int(user.get("login_count", 0)),
+                            int(user.get("login_days", 0)),
+                            user.get("last_login_date", ""),
                             user.get("first_login_at", ""),
                             user.get("last_login_at", ""),
                             bool(user.get("is_muted", False)),
@@ -407,96 +555,128 @@ async def save_user(user: Dict[str, Any]):
 
 
 async def set_transfer_code(client_id: str, new_code: str) -> tuple[bool, str]:
+    """IDと合言葉のセットで引き継ぎするため他ユーザーと重複しない"""
     code = new_code.strip()
     if len(code) < 4 or len(code) > 32:
         return False, "引き継ぎコードは4〜32文字で設定してください。"
-    if USE_POSTGRES and pool:
-        try:
-            async with pool.connection() as conn:
-                async with conn.cursor() as cur:
-                    await cur.execute("SELECT client_id FROM users WHERE transfer_code = %s AND client_id != %s", (code, client_id))
-                    if await cur.fetchone():
-                        return False, "その引き継ぎコードはすでに使用されています。別の文字列にしてください。"
-                    await cur.execute("UPDATE users SET transfer_code = %s WHERE client_id = %s", (code, client_id))
-                    return True, "引き継ぎコードを保存しました！"
-        except Exception as e:
-            print(f"DB set_transfer_code エラー: {e}")
-
-    db = _load_local_json()
-    users = db.setdefault("users", {})
-    for cid, u in users.items():
-        if cid != client_id and u.get("transfer_code") == code:
-            return False, "その引き継ぎコードはすでに使用されています。"
-    if client_id in users:
-        users[client_id]["transfer_code"] = code
-        _save_local_json(db)
-    return True, "引き継ぎコードを保存しました！"
+    user = await get_or_create_user(client_id)
+    user["transfer_code"] = code
+    await save_user(user)
+    return True, f"引き継ぎコードを保存しました！（復元時は ID: {client_id} とこのコードを入力してください）"
 
 
-async def find_user_by_transfer_code(code: str) -> Optional[Dict[str, Any]]:
-    code = code.strip()
-    if not code:
+async def find_user_by_id_and_code(target_id: str, code: str) -> Optional[Dict[str, Any]]:
+    tid = target_id.strip()
+    c = code.strip()
+    if not tid or not c:
         return None
     if USE_POSTGRES and pool:
         try:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
-                    await cur.execute(
-                        """
-                        SELECT client_id, transfer_code, name, bio, equipped_title, titles_json, stats_json,
-                               login_count, first_login_at, last_login_at, is_muted, is_banned
-                        FROM users WHERE transfer_code = %s
-                        """,
-                        (code,),
-                    )
+                    await cur.execute("SELECT client_id FROM users WHERE client_id = %s AND transfer_code = %s", (tid, c))
                     row = await cur.fetchone()
                     if not row:
                         return None
-                    return _merge_user_defaults({
-                        "client_id": row[0],
-                        "transfer_code": row[1],
-                        "name": row[2],
-                        "bio": row[3],
-                        "equipped_title": row[4],
-                        "titles": json.loads(row[5] or "[]"),
-                        "stats": json.loads(row[6] or "{}"),
-                        "login_count": row[7],
-                        "first_login_at": row[8],
-                        "last_login_at": row[9],
-                        "is_muted": row[10],
-                        "is_banned": row[11],
-                    })
+            return await get_or_create_user(tid)
         except Exception as e:
-            print(f"DB find_user_by_transfer_code エラー: {e}")
+            print(f"DB find_user_by_id_and_code エラー: {e}")
 
     db = _load_local_json()
-    for u in db.get("users", {}).values():
-        if u.get("transfer_code") == code:
-            return _merge_user_defaults(u)
+    u = db.get("users", {}).get(tid)
+    if u and u.get("transfer_code") == c:
+        return _merge_user_defaults(u)
     return None
 
 
+async def handle_friend_action(actor_id: str, target_id: str, op: str) -> tuple[bool, str]:
+    if not actor_id or not target_id or actor_id == target_id or target_id.startswith("ai_"):
+        return False, "対象ユーザーが無効です。"
+    me = await get_or_create_user(actor_id)
+    other = await get_or_create_user(target_id)
+
+    my_friends = set(me.get("friends", []))
+    my_in = set(me.get("friend_requests_in", []))
+    my_out = set(me.get("friend_requests_out", []))
+
+    ot_friends = set(other.get("friends", []))
+    ot_in = set(other.get("friend_requests_in", []))
+    ot_out = set(other.get("friend_requests_out", []))
+
+    if op == "REQUEST":
+        if target_id in my_friends:
+            return False, "すでにフレンドです。"
+        if len(my_friends) >= MAX_FRIENDS:
+            return False, f"フレンド上限（{MAX_FRIENDS}人）に達しています。"
+        if target_id in my_in:
+            # 相手からすでに申請が来ていればそのまま相互承認
+            op = "ACCEPT"
+        else:
+            my_out.add(target_id)
+            ot_in.add(actor_id)
+            me["friend_requests_out"] = list(my_out)
+            other["friend_requests_in"] = list(ot_in)
+            await save_user(me)
+            await save_user(other)
+            return True, f"「{other['name']}」さんにフレンド申請を送りました！"
+
+    if op == "ACCEPT":
+        my_in.discard(target_id)
+        my_out.discard(target_id)
+        ot_in.discard(actor_id)
+        ot_out.discard(actor_id)
+        my_friends.add(target_id)
+        ot_friends.add(actor_id)
+        me["friends"] = list(my_friends)
+        me["friend_requests_in"] = list(my_in)
+        me["friend_requests_out"] = list(my_out)
+        other["friends"] = list(ot_friends)
+        other["friend_requests_in"] = list(ot_in)
+        other["friend_requests_out"] = list(ot_out)
+        await save_user(me)
+        await save_user(other)
+        return True, f"「{other['name']}」さんとフレンドになりました！"
+
+    if op == "REJECT":
+        my_in.discard(target_id)
+        my_out.discard(target_id)
+        ot_in.discard(actor_id)
+        ot_out.discard(actor_id)
+        me["friend_requests_in"] = list(my_in)
+        me["friend_requests_out"] = list(my_out)
+        other["friend_requests_in"] = list(ot_in)
+        other["friend_requests_out"] = list(ot_out)
+        await save_user(me)
+        await save_user(other)
+        return True, "フレンド申請を取り消しました。"
+
+    if op == "REMOVE":
+        my_friends.discard(target_id)
+        ot_friends.discard(actor_id)
+        me["friends"] = list(my_friends)
+        other["friends"] = list(ot_friends)
+        await save_user(me)
+        await save_user(other)
+        return True, f"「{other['name']}」さんをフレンドから解除しました。"
+
+    return False, "不正な操作です。"
+
+
 async def migrate_user_data(from_cid: str, to_cid: str) -> tuple[bool, str]:
-    """GM代理サポート：旧IDの戦績・称号を新IDへ統合・移行する"""
     if not from_cid or not to_cid or from_cid == to_cid:
         return False, "移行元と移行先のIDが正しくありません。"
     src = await get_or_create_user(from_cid)
     dst = await get_or_create_user(to_cid)
 
-    # 称号を統合
     existing_ids = {t["id"] for t in dst["titles"]}
     for t in src["titles"]:
         if t["id"] not in existing_ids:
             dst["titles"].append(t)
             existing_ids.add(t["id"])
-    if not dst.get("equipped_title") and src.get("equipped_title"):
-        dst["equipped_title"] = src["equipped_title"]
-        dst["equipped_color"] = src.get("equipped_color", "gold")
 
-    # 戦績・学習履歴を合算
     s_st = src["stats"]
     d_st = dst["stats"]
-    for k in ("matches", "wins", "rank_sum", "total_turns", "pass_count", "keep_one_opportunities", "keep_one_count"):
+    for k in ("matches", "wins", "rank_sum", "total_turns", "spectate_count", "pass_count", "keep_one_opportunities", "keep_one_count"):
         d_st[k] = d_st.get(k, 0) + s_st.get(k, 0)
 
     for a_name, cnt in s_st.get("anime_counts", {}).items():
@@ -504,6 +684,7 @@ async def migrate_user_data(from_cid: str, to_cid: str) -> tuple[bool, str]:
     for va_name, cnt in s_st.get("actor_counts", {}).items():
         d_st["actor_counts"][va_name] = d_st["actor_counts"].get(va_name, 0) + cnt
 
+    dst["login_days"] = min(MAX_LOGIN_DAYS, max(dst.get("login_days", 0), src.get("login_days", 0)))
     evaluate_auto_titles(dst)
     await save_user(dst)
     return True, f"「{src['name']} (#{from_cid[-4:]})」の戦績・称号を「{dst['name']} (#{to_cid[-4:]})」へ統合しました！"
@@ -522,7 +703,8 @@ def evaluate_auto_titles(user: Dict[str, Any]):
                 "color": color,
             })
             existing_ids.add(tid)
-            if not user.get("equipped_title"):
+            if not user.get("equipped_titles"):
+                user["equipped_titles"] = [{"label": label, "color": color}]
                 user["equipped_title"] = label
                 user["equipped_color"] = color
 
@@ -535,6 +717,16 @@ def evaluate_auto_titles(user: Dict[str, Any]):
     for tid, label, req, color in WIN_TIERS:
         if wins >= req:
             grant(tid, label, "win", color)
+
+    login_days = min(MAX_LOGIN_DAYS, int(user.get("login_days", 0)))
+    for tid, label, req, color in LOGIN_DAY_TIERS:
+        if login_days >= req:
+            grant(tid, label, "login", color)
+
+    spec_cnt = st.get("spectate_count", 0)
+    for tid, label, req, color in SPECTATE_TIERS:
+        if spec_cnt >= req:
+            grant(tid, label, "spectate", color)
 
     for anime_name, cnt in st.get("anime_counts", {}).items():
         if not anime_name:
@@ -583,6 +775,30 @@ def build_title_progress_catalog(user: Dict[str, Any]) -> Dict[str, List[Dict[st
             "desc": f"対人戦1位 {req}回達成",
         })
 
+    life_list = []
+    ldays = min(MAX_LOGIN_DAYS, int(user.get("login_days", 0)))
+    for tid, label, req, color in LOGIN_DAY_TIERS:
+        life_list.append({
+            "id": tid,
+            "label": label,
+            "color": color,
+            "unlocked": tid in owned_map,
+            "current": ldays,
+            "target": req,
+            "desc": f"ログイン日数 {req}日達成（最大365日）",
+        })
+    scnt = st.get("spectate_count", 0)
+    for tid, label, req, color in SPECTATE_TIERS:
+        life_list.append({
+            "id": tid,
+            "label": label,
+            "color": color,
+            "unlocked": tid in owned_map,
+            "current": scnt,
+            "target": req,
+            "desc": f"観戦モード参加 {req}試合達成",
+        })
+
     anime_list = []
     sorted_animes = sorted(st.get("anime_counts", {}).items(), key=lambda x: x[1], reverse=True)
     for anime_name, cnt in sorted_animes:
@@ -593,10 +809,10 @@ def build_title_progress_catalog(user: Dict[str, Any]) -> Dict[str, List[Dict[st
                 "id": tid,
                 "label": label,
                 "color": color,
-                "unlocked": (tid in owned_map) or (cnt >= req),
+                "unlocked": (tid in owned_map),
                 "current": cnt,
                 "target": req,
-                "desc": f"『{anime_name}』を{req}回宣言",
+                "desc": f"『{anime_name}』を{req}回宣言（※200枚以上の部屋のみカウント）",
             })
 
     actor_list = []
@@ -609,10 +825,10 @@ def build_title_progress_catalog(user: Dict[str, Any]) -> Dict[str, List[Dict[st
                 "id": tid,
                 "label": label,
                 "color": color,
-                "unlocked": (tid in owned_map) or (cnt >= req),
+                "unlocked": (tid in owned_map),
                 "current": cnt,
                 "target": req,
-                "desc": f"「{actor_name}」を{req}回使用",
+                "desc": f"「{actor_name}」を{req}回使用（※200枚以上の部屋のみカウント）",
             })
 
     special_list = []
@@ -631,6 +847,7 @@ def build_title_progress_catalog(user: Dict[str, Any]) -> Dict[str, List[Dict[st
 
     return {
         "matchWin": match_win_list,
+        "life": life_list,
         "anime": anime_list,
         "actor": actor_list,
         "special": special_list,
@@ -638,7 +855,6 @@ def build_title_progress_catalog(user: Dict[str, Any]) -> Dict[str, List[Dict[st
 
 
 async def list_all_users_summary() -> List[Dict[str, Any]]:
-    """全ログイン履歴ユーザーのプロフィール・称号・ログイン回数・最終ログイン時刻一覧"""
     res = []
     if USE_POSTGRES and pool:
         try:
@@ -646,8 +862,9 @@ async def list_all_users_summary() -> List[Dict[str, Any]]:
                 async with conn.cursor() as cur:
                     await cur.execute(
                         """
-                        SELECT client_id, name, bio, equipped_title, titles_json, stats_json,
-                               login_count, first_login_at, last_login_at, is_muted, is_banned
+                        SELECT client_id, name, bio, equipped_title, equipped_titles_json, privacy_json,
+                               titles_json, stats_json, login_count, login_days, first_login_at, last_login_at,
+                               is_muted, is_banned
                         FROM users
                         ORDER BY last_login_at DESC, updated_at DESC
                         LIMIT 500
@@ -655,31 +872,28 @@ async def list_all_users_summary() -> List[Dict[str, Any]]:
                     )
                     rows = await cur.fetchall()
                     for r in rows:
-                        st = json.loads(r[5] or "{}")
-                        titles = json.loads(r[4] or "[]")
-                        eq = r[3] or ""
-                        eq_color = "gold"
-                        for t in titles:
-                            if t.get("label") == eq:
-                                eq_color = t.get("color", "gold")
-                                break
-                        top_animes = sorted(st.get("anime_counts", {}).items(), key=lambda x: x[1], reverse=True)[:5]
+                        st = json.loads(r[7] or "{}")
+                        titles = json.loads(r[6] or "[]")
+                        eq_list = _normalize_equipped_titles(json.loads(r[4] or "[]"), r[3] or "", titles)
+                        g_info = compute_ghost_level_info(st)
                         res.append({
                             "client_id": r[0],
                             "name": r[1],
                             "bio": r[2],
-                            "equipped_title": eq,
-                            "equipped_color": eq_color,
+                            "equipped_title": eq_list[0]["label"] if eq_list else "",
+                            "equipped_color": eq_list[0]["color"] if eq_list else "gold",
+                            "equipped_titles": eq_list,
                             "titles": titles,
                             "total_turns": st.get("total_turns", 0),
                             "matches": st.get("matches", 0),
                             "wins": st.get("wins", 0),
-                            "login_count": r[6] or 0,
-                            "first_login_at": r[7] or "-",
-                            "last_login_at": r[8] or "-",
-                            "is_muted": bool(r[9]),
-                            "is_banned": bool(r[10]),
-                            "top_animes": [{"name": k, "count": v} for k, v in top_animes],
+                            "login_count": r[8] or 0,
+                            "login_days": r[9] or 0,
+                            "first_login_at": r[10] or "-",
+                            "last_login_at": r[11] or "-",
+                            "is_muted": bool(r[12]),
+                            "is_banned": bool(r[13]),
+                            "ghost_level": g_info["level"],
                         })
             return res
         except Exception as e:
@@ -689,23 +903,25 @@ async def list_all_users_summary() -> List[Dict[str, Any]]:
     for cid, u in db.get("users", {}).items():
         merged = _merge_user_defaults(u)
         st = merged.get("stats", {})
-        top_animes = sorted(st.get("anime_counts", {}).items(), key=lambda x: x[1], reverse=True)[:5]
+        g_info = compute_ghost_level_info(st)
         res.append({
             "client_id": cid,
             "name": merged["name"],
             "bio": merged["bio"],
             "equipped_title": merged["equipped_title"],
             "equipped_color": merged["equipped_color"],
+            "equipped_titles": merged["equipped_titles"],
             "titles": merged["titles"],
             "total_turns": st.get("total_turns", 0),
             "matches": st.get("matches", 0),
             "wins": st.get("wins", 0),
             "login_count": merged["login_count"],
+            "login_days": merged["login_days"],
             "first_login_at": merged["first_login_at"],
             "last_login_at": merged["last_login_at"],
             "is_muted": merged["is_muted"],
             "is_banned": merged["is_banned"],
-            "top_animes": [{"name": k, "count": v} for k, v in top_animes],
+            "ghost_level": g_info["level"],
         })
     res.sort(key=lambda x: x.get("last_login_at", ""), reverse=True)
     return res
@@ -715,7 +931,6 @@ async def list_all_users_summary() -> List[Dict[str, Any]]:
 async def add_gm_message(sender_id: str, sender_name: str, body: str):
     now_str = now_jst_full()
     mid = f"gmmsg_{''.join(random.choices(string.ascii_lowercase + string.digits, k=8))}"
-
     if USE_POSTGRES and pool:
         try:
             async with pool.connection() as conn:
