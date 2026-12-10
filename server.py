@@ -1,16 +1,17 @@
 import asyncio
-import copy
 import datetime
 import gc
 import json
+import os
 import random
 import string
+import urllib.request
 from pathlib import Path
 from typing import Dict, List, Optional, Set
 
 import openpyxl
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 app = FastAPI()
@@ -42,7 +43,6 @@ for t in anime_titles_for_char:
     if t and t not in ("nan", "NaN", "None"):
         all_animes_set.add(t)
 
-# 1行目（放送年行など）をスキップ
 next(char_rows, None)
 
 for row in char_rows:
@@ -70,7 +70,8 @@ for row in char_rows:
 
 wb_char.close()
 
-all_coappear_full: Dict[tuple, List[str]] = {}
+# 無向キー (min(a1, a2), max(a1, a2)) に統一して検索を高速化
+common_animes_db: Dict[tuple, List[str]] = {}
 unique_occurrences_set: Set[tuple] = set()
 coactor_count_map: Dict[tuple, int] = {}
 anime_max_coactor_map: Dict[str, int] = {}
@@ -93,7 +94,7 @@ for row in co_rows:
         if cell is None or j >= len(col_list):
             continue
         a2 = col_list[j]
-        if not a2:
+        if not a2 or a1 == a2:
             continue
         cell_str = str(cell).strip()
         if cell_str in ("-", "", "nan", "NaN"):
@@ -105,13 +106,12 @@ for row in co_rows:
         for a in animes:
             all_animes_set.add(a)
 
-        key_dir = (a1, a2)
-        if key_dir not in all_coappear_full:
-            all_coappear_full[key_dir] = animes
+        s_key = (a1, a2) if a1 < a2 else (a2, a1)
+        if s_key not in common_animes_db:
+            common_animes_db[s_key] = sorted(list(set(animes)))
         else:
-            all_coappear_full[key_dir] = list(set(all_coappear_full[key_dir] + animes))
+            common_animes_db[s_key] = sorted(list(set(common_animes_db[s_key] + animes)))
 
-        s_key = (a1, a2) if a1 <= a2 else (a2, a1)
         for anime in animes:
             unique_occurrences_set.add((s_key[0], s_key[1], anime))
 
@@ -139,8 +139,9 @@ for anime in anime_max_coactor_map:
     if anime_max_coactor_map[anime] <= 0:
         anime_max_coactor_map[anime] = 1
 
-# AI知識抽選用の基礎確率テーブルを起動時に前計算
+# AI知識抽選用の基礎確率テーブル（a1 < a2 のみ格納して重複排除＆半減）
 actor_coappear_base: Dict[str, List[tuple]] = {}
+actor_total_coactors: Dict[str, Set[str]] = {}
 for a1, a2, anime in unique_occurrences_full:
     c1 = coactor_count_map.get((anime, a1), 0)
     c2 = coactor_count_map.get((anime, a2), 0)
@@ -149,6 +150,8 @@ for a1, a2, anime in unique_occurrences_full:
     b2 = 0.5 + 0.5 * ((c2 / mc) ** 2)
     p_base = (b1 + b2) / 2.0
     actor_coappear_base.setdefault(a1, []).append((a2, anime, p_base))
+    actor_total_coactors.setdefault(a1, set()).add(a2)
+    actor_total_coactors.setdefault(a2, set()).add(a1)
 
 del unique_occurrences_full
 del coactor_count_map
@@ -164,10 +167,37 @@ def get_first_character(anime: str, actor: str) -> str:
 
 
 def get_db_common_animes(v1: str, v2: str) -> List[str]:
-    res = set()
-    res.update(all_coappear_full.get((v1, v2), []))
-    res.update(all_coappear_full.get((v2, v1), []))
-    return sorted(list(res))
+    if v1 == v2:
+        return []
+    s_key = (v1, v2) if v1 < v2 else (v2, v1)
+    return common_animes_db.get(s_key, [])
+
+
+# --------- 常時起動（Keep-Alive）用バックグラウンドタスク ---------
+async def keep_alive_loop():
+    """Render等のスリープ対策：外部URLが設定されていれば10分ごとに自身の/healthへアクセス"""
+    external_url = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
+    if not external_url:
+        return
+    health_url = f"{external_url}/health"
+    while True:
+        await asyncio.sleep(600)  # 10分間隔
+        try:
+            await asyncio.to_thread(urllib.request.urlopen, health_url, timeout=10)
+        except Exception:
+            pass
+
+
+@app.on_event("startup")
+async def on_startup():
+    asyncio.create_task(keep_alive_loop())
+
+
+@app.get("/health")
+@app.head("/health")
+async def health_check():
+    """外部監視サービス（UptimeRobot等）からの定期アクセス受け口"""
+    return PlainTextResponse("OK")
 
 
 # --------- グローバル接続ユーザー＆全体チャット管理 ---------
@@ -316,7 +346,7 @@ class GameRoom:
         self.room_name = room_name
         self.room_desc = room_desc
         self.settings = settings
-        self.phase = "LOBBY"  # LOBBY | PLAYING | RESULT
+        self.phase = "LOBBY"
         self.connections: Dict[str, WebSocket] = {}
         self.lobby_humans: List[dict] = []
         self.ai_configs: List[dict] = (settings.get("aiList") or [])[:10]
@@ -324,12 +354,12 @@ class GameRoom:
         self.chat_messages: List[dict] = []
         self.ai_task_running: bool = False
 
-        # この部屋限りの一時カードリスト（部屋削除で破棄）
         self.custom_actors: List[str] = []
         self._sync_custom_actors_from_settings(settings)
 
         self.players: List[dict] = []
         self.voice_actors: List[str] = []
+        self.voice_actors_set: Set[str] = set()
         self.deck: List[str] = []
         self.deck_initialized: bool = False
         self.deck_refill_count = 0
@@ -341,7 +371,7 @@ class GameRoom:
         self.acted_in_round = False
         self.used_anime: Set[str] = set()
         self.logs: List[str] = []
-        self.ai_known_sets: Dict[int, Dict[tuple, Set[str]]] = {}
+        self.ai_known_sets: Dict[int, Dict[tuple, List[str]]] = {}
         self.ai_co_counts: Dict[int, Dict[str, int]] = {}
         self.turn_history: List[dict] = []
 
@@ -356,7 +386,6 @@ class GameRoom:
                 self.custom_actors.append(name_c)
 
     def update_settings(self, new_settings: dict):
-        """ロビーに戻らず連戦時にホストが設定を変更する"""
         merged = dict(self.settings)
         if "endlessMode" in new_settings:
             merged["endlessMode"] = bool(new_settings["endlessMode"])
@@ -396,7 +425,6 @@ class GameRoom:
             self.logs.pop(0)
 
     def _refill_deck(self) -> bool:
-        """現在手札や場に出ていないカードから山札を再構築（リフル）する"""
         if self.deck_refill_count >= self.max_refill:
             return False
 
@@ -425,24 +453,23 @@ class GameRoom:
         return len(self.deck) == 0 and self.deck_refill_count >= self.max_refill
 
     def find_common_anime(self, v1: str, v2: str, pid: int) -> List[str]:
-        if pid < 0 or pid >= len(self.players):
+        if pid < 0 or pid >= len(self.players) or v1 == v2:
             return []
         player = self.players[pid]
-        if not player["isAI"]:
+        # 人間、または知識率100%のAIは共通DBを直接参照
+        if not player["isAI"] or player["aiPct"] >= 100.0:
             return get_db_common_animes(v1, v2)
-        else:
-            known = self.ai_known_sets.get(pid, {})
-            key = (v1, v2) if v1 <= v2 else (v2, v1)
-            res = known.get(key, set())
-            return sorted(list(res))
+
+        known = self.ai_known_sets.get(pid, {})
+        key = (v1, v2) if v1 < v2 else (v2, v1)
+        return known.get(key, [])
 
     def _compute_best_ai100_move(self, hand: List[str], field: List[str]) -> Optional[dict]:
-        """知識率100%のAI視点における最善手を計算する"""
         endless = bool(self.settings.get("endlessMode", False))
         start_hand = max(1, min(int(self.settings.get("startHandSize", 5)), 20))
         end_limit = start_hand + max(1, min(int(self.settings.get("extraCard", 3)), 15))
         total_va = len(self.voice_actors)
-        va_set = set(self.voice_actors)
+        va_set = self.voice_actors_set
 
         best_move = None
         best_score = -99999.0
@@ -459,14 +486,15 @@ class GameRoom:
                 if rem == 1:
                     base_score += 20.0
 
-            co_cnt = sum(
-                1 for a2, _, _ in actor_coappear_base.get(h, ()) if a2 != h and a2 in va_set
-            )
+            co_cnt = len(actor_total_coactors.get(h, set()) & va_set)
             base_score += (total_va - co_cnt) * 0.1
+
+            if base_score <= best_score:
+                continue
 
             for f_idx, fc in enumerate(field):
                 valid = get_db_common_animes(h, fc)
-                if valid and base_score > best_score:
+                if valid:
                     best_score = base_score
                     anime = valid[0]
                     best_move = {
@@ -477,10 +505,10 @@ class GameRoom:
                         "roleHand": get_first_character(anime, h) or "？",
                         "roleField": get_first_character(anime, fc) or "？",
                     }
+                    break
         return best_move
 
     def record_turn_snapshot(self):
-        """リザルト画面での振り返り用に各ターンの盤面・手札・有効アニメ・AI(100%)最善手を記録"""
         if self.phase != "PLAYING" or not self.players:
             return
         pid = self.current_pid
@@ -488,7 +516,6 @@ class GameRoom:
         hand = list(cur_player["hand"])
         field = list(self.field)
 
-        # この手番のプレイヤーが出せた全組み合わせ（DB登録ベース）
         usable_combos = []
         for h in hand:
             for f_idx, fc in enumerate(field):
@@ -505,17 +532,13 @@ class GameRoom:
 
         best_ai100 = self._compute_best_ai100_move(hand, field)
 
+        # 振り返り表示に必要な「その手番のプレイヤー情報」だけを軽量保存
         players_snap = [
             {
-                "pid": i,
-                "name": p["name"],
-                "avatar": p.get("avatar", ""),
-                "isAI": p["isAI"],
-                "hand": list(p["hand"]),
-                "finished": p["finished"],
-                "rank": p["rank"],
+                "pid": pid,
+                "name": cur_player["name"],
+                "hand": hand,
             }
-            for i, p in enumerate(self.players)
         ]
 
         self.turn_history.append({
@@ -555,16 +578,17 @@ class GameRoom:
         if len(new_voice_actors) < 4:
             new_voice_actors = list(dict.fromkeys(all_actors[:min(220, len(all_actors))] + self.custom_actors))
 
-        # 使用カードプールが変わった場合、または未初期化の場合は山札を新規構築
-        if not self.deck_initialized or set(new_voice_actors) != set(self.voice_actors):
+        new_va_set = set(new_voice_actors)
+        if not self.deck_initialized or new_va_set != self.voice_actors_set:
             self.voice_actors = new_voice_actors
+            self.voice_actors_set = new_va_set
             self.deck = self.voice_actors.copy()
             random.shuffle(self.deck)
             self.deck_refill_count = 0
             self.deck_initialized = True
         else:
-            # 同じ部屋での連戦時：前の試合で使ったカードは山札に戻さず続きから引く
             self.voice_actors = new_voice_actors
+            self.voice_actors_set = new_va_set
             if self.is_deck_completely_empty():
                 self.deck = self.voice_actors.copy()
                 random.shuffle(self.deck)
@@ -585,7 +609,7 @@ class GameRoom:
                 "name": h["name"],
                 "avatar": h.get("avatar", ""),
                 "isAI": False,
-                "aiPct": 100,
+                "aiPct": 100.0,
                 "hand": [],
                 "usedAnime": [],
                 "finished": False,
@@ -607,24 +631,41 @@ class GameRoom:
                 "leftRoom": False,
             })
 
-        # 軽量化されたAI知識マップ＆共演相手数キャッシュ生成
+        # 高速化されたAI知識マップ＆共演相手数キャッシュ生成
         self.ai_known_sets = {}
         self.ai_co_counts = {}
-        va_set = set(self.voice_actors)
+        va_set = self.voice_actors_set
+        rand = random.random  # ローカル変数バインディングでループ高速化
+
+        # 知識率100%AI用の共演カウントキャッシュ（全100%AIで共有可能）
+        full_co_counter: Optional[Dict[str, int]] = None
+
         for pid, p in enumerate(self.players):
             if not p["isAI"]:
                 continue
             pct = p["aiPct"]
-            known_map: Dict[tuple, Set[str]] = {}
+            if pct >= 100.0:
+                if full_co_counter is None:
+                    full_co_counter = {
+                        va: len(actor_total_coactors.get(va, set()) & va_set)
+                        for va in self.voice_actors
+                    }
+                self.ai_co_counts[pid] = full_co_counter
+                continue
+
+            known_map_set: Dict[tuple, Set[str]] = {}
             for a1 in self.voice_actors:
-                for a2, anime, p_base in actor_coappear_base.get(a1, ()):
-                    if a1 < a2 and a2 in va_set:
-                        if random.random() * 100.0 < pct * p_base:
-                            known_map.setdefault((a1, a2), set()).add(anime)
-            self.ai_known_sets[pid] = known_map
+                entries = actor_coappear_base.get(a1)
+                if not entries:
+                    continue
+                for a2, anime, p_base in entries:
+                    if a2 in va_set and rand() * 100.0 < pct * p_base:
+                        known_map_set.setdefault((a1, a2), set()).add(anime)
+
+            self.ai_known_sets[pid] = {k: sorted(list(v)) for k, v in known_map_set.items()}
 
             co_counter: Dict[str, int] = {va: 0 for va in self.voice_actors}
-            for x1, x2 in known_map.keys():
+            for x1, x2 in known_map_set.keys():
                 co_counter[x1] += 1
                 co_counter[x2] += 1
             self.ai_co_counts[pid] = co_counter
@@ -900,10 +941,10 @@ async def run_ai_turns_if_needed(room: GameRoom):
     room.ai_task_running = True
     try:
         while room.phase == "PLAYING" and room.players[room.current_pid]["isAI"]:
-            await asyncio.sleep(0.5)
+            await asyncio.sleep(0.35)
             if room.phase != "PLAYING" or not room.players[room.current_pid]["isAI"]:
                 break
-            await asyncio.to_thread(room.execute_ai_single_step)
+            room.execute_ai_single_step()
             await room.broadcast()
     finally:
         room.ai_task_running = False
@@ -976,7 +1017,6 @@ async def remove_user_from_room(client_id: str, room: GameRoom):
 
 
 async def schedule_auto_leave_on_disconnect(client_id: str, room_id: str):
-    """3分間継続して接続が切れた場合、自動で退室させる"""
     try:
         await asyncio.sleep(DISCONNECT_GRACE_SECONDS)
         disconnect_timers.pop(client_id, None)
@@ -1252,8 +1292,8 @@ async def websocket_endpoint(ws: WebSocket):
                 if client_id == current_room.host_id:
                     if isinstance(data.get("settings"), dict):
                         current_room.update_settings(data["settings"])
-                        current_room.add_chat("system", "システム", "", "⚙️ ホストが次戦のルール・使用カード設定を更新しました", is_system=True)
-                    await asyncio.to_thread(current_room.start_game)
+                        current_room.add_chat("system", "システム", "", "⚙️ ホストが次戦の環境設定を更新しました", is_system=True)
+                    current_room.start_game()
                     await current_room.broadcast()
                     asyncio.create_task(run_ai_turns_if_needed(current_room))
 
