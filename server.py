@@ -340,6 +340,7 @@ async def broadcast_global_chat():
 
 
 async def broadcast_system_status():
+    global maintenance_mode, double_points_mode, global_turn_time_limit
     """メンテナンスモード・2倍期間・ターン制限時間の状態を全クライアントへ配信"""
     payload = json.dumps(
         {
@@ -2088,7 +2089,6 @@ async def websocket_endpoint(ws: WebSocket):
                     continue
 
                 if action == "GM_UPDATE_SYSTEM_FLAGS" and is_gm_session:
-                    global maintenance_mode, double_points_mode, global_turn_time_limit
                     if "maintenanceMode" in data:
                         maintenance_mode = bool(data["maintenanceMode"])
                     if "doublePointsMode" in data:
