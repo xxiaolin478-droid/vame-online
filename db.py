@@ -53,7 +53,13 @@ ACTOR_FAN_TIERS = [
 ]
 
 
+def now_jst_full() -> str:
+    jst = datetime.timezone(datetime.timedelta(hours=9))
+    return datetime.datetime.now(jst).strftime("%Y-%m-%d %H:%M")
+
+
 def default_user_record(client_id: str, name: str = "") -> Dict[str, Any]:
+    now_s = now_jst_full()
     return {
         "client_id": client_id,
         "transfer_code": "",
@@ -62,6 +68,11 @@ def default_user_record(client_id: str, name: str = "") -> Dict[str, Any]:
         "equipped_title": "",
         "equipped_color": "gold",
         "titles": [],
+        "login_count": 0,
+        "first_login_at": now_s,
+        "last_login_at": now_s,
+        "is_muted": False,
+        "is_banned": False,
         "stats": {
             "matches": 0,
             "wins": 0,
@@ -78,15 +89,29 @@ def default_user_record(client_id: str, name: str = "") -> Dict[str, Any]:
 
 def _load_local_json() -> Dict[str, Any]:
     if not LOCAL_DB_FILE.exists():
-        return {"users": {}, "ghost_events": [], "gm_messages": []}
+        return {
+            "users": {},
+            "ghost_events": [],
+            "gm_messages": [],
+            "unregistered_logs": [],
+            "featured_decks": [],
+        }
     try:
         data = json.loads(LOCAL_DB_FILE.read_text(encoding="utf-8"))
         data.setdefault("users", {})
         data.setdefault("ghost_events", [])
         data.setdefault("gm_messages", [])
+        data.setdefault("unregistered_logs", [])
+        data.setdefault("featured_decks", [])
         return data
     except Exception:
-        return {"users": {}, "ghost_events": [], "gm_messages": []}
+        return {
+            "users": {},
+            "ghost_events": [],
+            "gm_messages": [],
+            "unregistered_logs": [],
+            "featured_decks": [],
+        }
 
 
 def _save_local_json(data: Dict[str, Any]):
@@ -118,9 +143,25 @@ async def init_db():
                             equipped_title TEXT NOT NULL DEFAULT '',
                             titles_json TEXT NOT NULL DEFAULT '[]',
                             stats_json TEXT NOT NULL DEFAULT '{}',
+                            login_count INTEGER NOT NULL DEFAULT 0,
+                            first_login_at TEXT NOT NULL DEFAULT '',
+                            last_login_at TEXT NOT NULL DEFAULT '',
+                            is_muted BOOLEAN NOT NULL DEFAULT FALSE,
+                            is_banned BOOLEAN NOT NULL DEFAULT FALSE,
                             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                         );
                     """)
+                    # 既存テーブルへのカラム自動追加マイグレーション
+                    alter_stmts = [
+                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS login_count INTEGER NOT NULL DEFAULT 0;",
+                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS first_login_at TEXT NOT NULL DEFAULT '';",
+                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TEXT NOT NULL DEFAULT '';",
+                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_muted BOOLEAN NOT NULL DEFAULT FALSE;",
+                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_banned BOOLEAN NOT NULL DEFAULT FALSE;",
+                    ]
+                    for stmt in alter_stmts:
+                        await cur.execute(stmt)
+
                     await cur.execute("""
                         CREATE TABLE IF NOT EXISTS ghost_events (
                             event_id TEXT PRIMARY KEY,
@@ -139,6 +180,30 @@ async def init_db():
                             sender_id TEXT NOT NULL,
                             sender_name TEXT NOT NULL,
                             body TEXT NOT NULL,
+                            is_read BOOLEAN NOT NULL DEFAULT FALSE,
+                            created_at TEXT NOT NULL
+                        );
+                    """)
+                    await cur.execute(
+                        "ALTER TABLE gm_messages ADD COLUMN IF NOT EXISTS is_read BOOLEAN NOT NULL DEFAULT FALSE;"
+                    )
+
+                    await cur.execute("""
+                        CREATE TABLE IF NOT EXISTS unregistered_logs (
+                            log_id TEXT PRIMARY KEY,
+                            actor1 TEXT NOT NULL,
+                            actor2 TEXT NOT NULL,
+                            anime_name TEXT NOT NULL,
+                            declared_by TEXT NOT NULL,
+                            created_at TEXT NOT NULL
+                        );
+                    """)
+                    await cur.execute("""
+                        CREATE TABLE IF NOT EXISTS featured_decks (
+                            deck_id TEXT PRIMARY KEY,
+                            title TEXT NOT NULL,
+                            description TEXT NOT NULL DEFAULT '',
+                            deck_code TEXT NOT NULL,
                             created_at TEXT NOT NULL
                         );
                     """)
@@ -149,7 +214,7 @@ async def init_db():
             pool = None
     if not USE_POSTGRES:
         if not LOCAL_DB_FILE.exists():
-            _save_local_json({"users": {}, "ghost_events": [], "gm_messages": []})
+            _save_local_json(_load_local_json())
         print("ローカルJSONデータベースモードで起動しました。")
 
 
@@ -168,6 +233,11 @@ def _merge_user_defaults(row_dict: Dict[str, Any]) -> Dict[str, Any]:
     base["bio"] = row_dict.get("bio") or ""
     base["equipped_title"] = row_dict.get("equipped_title") or ""
     base["titles"] = row_dict.get("titles") or []
+    base["login_count"] = int(row_dict.get("login_count") or 0)
+    base["first_login_at"] = row_dict.get("first_login_at") or base["first_login_at"]
+    base["last_login_at"] = row_dict.get("last_login_at") or base["last_login_at"]
+    base["is_muted"] = bool(row_dict.get("is_muted", False))
+    base["is_banned"] = bool(row_dict.get("is_banned", False))
 
     eq = base["equipped_title"]
     found_color = "gold"
@@ -185,13 +255,18 @@ def _merge_user_defaults(row_dict: Dict[str, Any]) -> Dict[str, Any]:
     return base
 
 
-async def get_or_create_user(client_id: str, name: str = "") -> Dict[str, Any]:
+async def get_or_create_user(client_id: str, name: str = "", record_login: bool = False) -> Dict[str, Any]:
+    now_s = now_jst_full()
     if USE_POSTGRES and pool:
         try:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
                     await cur.execute(
-                        "SELECT client_id, transfer_code, name, bio, equipped_title, titles_json, stats_json FROM users WHERE client_id = %s",
+                        """
+                        SELECT client_id, transfer_code, name, bio, equipped_title, titles_json, stats_json,
+                               login_count, first_login_at, last_login_at, is_muted, is_banned
+                        FROM users WHERE client_id = %s
+                        """,
                         (client_id,),
                     )
                     row = await cur.fetchone()
@@ -204,8 +279,26 @@ async def get_or_create_user(client_id: str, name: str = "") -> Dict[str, Any]:
                             "equipped_title": row[4],
                             "titles": json.loads(row[5] or "[]"),
                             "stats": json.loads(row[6] or "{}"),
+                            "login_count": row[7],
+                            "first_login_at": row[8] or now_s,
+                            "last_login_at": row[9] or now_s,
+                            "is_muted": row[10],
+                            "is_banned": row[11],
                         })
-                        if name and name != row[2]:
+                        if record_login:
+                            user["login_count"] += 1
+                            user["last_login_at"] = now_s
+                            if not row[8]:
+                                user["first_login_at"] = now_s
+                            await cur.execute(
+                                """
+                                UPDATE users
+                                SET name = %s, login_count = %s, first_login_at = %s, last_login_at = %s, updated_at = CURRENT_TIMESTAMP
+                                WHERE client_id = %s
+                                """,
+                                (user["name"], user["login_count"], user["first_login_at"], user["last_login_at"], client_id),
+                            )
+                        elif name and name != row[2]:
                             await cur.execute(
                                 "UPDATE users SET name = %s, updated_at = CURRENT_TIMESTAMP WHERE client_id = %s",
                                 (name, client_id),
@@ -213,10 +306,14 @@ async def get_or_create_user(client_id: str, name: str = "") -> Dict[str, Any]:
                         return user
                     else:
                         user = default_user_record(client_id, name)
+                        user["login_count"] = 1 if record_login else 0
+                        user["first_login_at"] = now_s
+                        user["last_login_at"] = now_s
                         await cur.execute(
                             """
-                            INSERT INTO users (client_id, transfer_code, name, bio, equipped_title, titles_json, stats_json)
-                            VALUES (%s, NULL, %s, %s, %s, %s, %s)
+                            INSERT INTO users (client_id, transfer_code, name, bio, equipped_title, titles_json, stats_json,
+                                               login_count, first_login_at, last_login_at, is_muted, is_banned)
+                            VALUES (%s, NULL, %s, %s, %s, %s, %s, %s, %s, %s, FALSE, FALSE)
                             ON CONFLICT (client_id) DO NOTHING
                             """,
                             (
@@ -226,6 +323,9 @@ async def get_or_create_user(client_id: str, name: str = "") -> Dict[str, Any]:
                                 user["equipped_title"],
                                 json.dumps(user["titles"], ensure_ascii=False),
                                 json.dumps(user["stats"], ensure_ascii=False),
+                                user["login_count"],
+                                user["first_login_at"],
+                                user["last_login_at"],
                             ),
                         )
                         return user
@@ -236,12 +336,21 @@ async def get_or_create_user(client_id: str, name: str = "") -> Dict[str, Any]:
     users = db.setdefault("users", {})
     if client_id in users:
         user = _merge_user_defaults(users[client_id])
+        changed = False
         if name and name != user["name"]:
             user["name"] = name
+            changed = True
+        if record_login:
+            user["login_count"] += 1
+            user["last_login_at"] = now_s
+            changed = True
+        if changed:
             users[client_id] = user
             _save_local_json(db)
         return user
+
     user = default_user_record(client_id, name)
+    user["login_count"] = 1 if record_login else 0
     users[client_id] = user
     _save_local_json(db)
     return user
@@ -256,8 +365,9 @@ async def save_user(user: Dict[str, Any]):
                 async with conn.cursor() as cur:
                     await cur.execute(
                         """
-                        INSERT INTO users (client_id, transfer_code, name, bio, equipped_title, titles_json, stats_json, updated_at)
-                        VALUES (%s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
+                        INSERT INTO users (client_id, transfer_code, name, bio, equipped_title, titles_json, stats_json,
+                                           login_count, first_login_at, last_login_at, is_muted, is_banned, updated_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, CURRENT_TIMESTAMP)
                         ON CONFLICT (client_id) DO UPDATE SET
                             transfer_code = EXCLUDED.transfer_code,
                             name = EXCLUDED.name,
@@ -265,6 +375,11 @@ async def save_user(user: Dict[str, Any]):
                             equipped_title = EXCLUDED.equipped_title,
                             titles_json = EXCLUDED.titles_json,
                             stats_json = EXCLUDED.stats_json,
+                            login_count = EXCLUDED.login_count,
+                            first_login_at = EXCLUDED.first_login_at,
+                            last_login_at = EXCLUDED.last_login_at,
+                            is_muted = EXCLUDED.is_muted,
+                            is_banned = EXCLUDED.is_banned,
                             updated_at = CURRENT_TIMESTAMP
                         """,
                         (
@@ -275,6 +390,11 @@ async def save_user(user: Dict[str, Any]):
                             user.get("equipped_title", ""),
                             json.dumps(user.get("titles", []), ensure_ascii=False),
                             json.dumps(user.get("stats", {}), ensure_ascii=False),
+                            int(user.get("login_count", 0)),
+                            user.get("first_login_at", ""),
+                            user.get("last_login_at", ""),
+                            bool(user.get("is_muted", False)),
+                            bool(user.get("is_banned", False)),
                         ),
                     )
             return
@@ -322,7 +442,11 @@ async def find_user_by_transfer_code(code: str) -> Optional[Dict[str, Any]]:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
                     await cur.execute(
-                        "SELECT client_id, transfer_code, name, bio, equipped_title, titles_json, stats_json FROM users WHERE transfer_code = %s",
+                        """
+                        SELECT client_id, transfer_code, name, bio, equipped_title, titles_json, stats_json,
+                               login_count, first_login_at, last_login_at, is_muted, is_banned
+                        FROM users WHERE transfer_code = %s
+                        """,
                         (code,),
                     )
                     row = await cur.fetchone()
@@ -336,6 +460,11 @@ async def find_user_by_transfer_code(code: str) -> Optional[Dict[str, Any]]:
                         "equipped_title": row[4],
                         "titles": json.loads(row[5] or "[]"),
                         "stats": json.loads(row[6] or "{}"),
+                        "login_count": row[7],
+                        "first_login_at": row[8],
+                        "last_login_at": row[9],
+                        "is_muted": row[10],
+                        "is_banned": row[11],
                     })
         except Exception as e:
             print(f"DB find_user_by_transfer_code エラー: {e}")
@@ -345,6 +474,39 @@ async def find_user_by_transfer_code(code: str) -> Optional[Dict[str, Any]]:
         if u.get("transfer_code") == code:
             return _merge_user_defaults(u)
     return None
+
+
+async def migrate_user_data(from_cid: str, to_cid: str) -> tuple[bool, str]:
+    """GM代理サポート：旧IDの戦績・称号を新IDへ統合・移行する"""
+    if not from_cid or not to_cid or from_cid == to_cid:
+        return False, "移行元と移行先のIDが正しくありません。"
+    src = await get_or_create_user(from_cid)
+    dst = await get_or_create_user(to_cid)
+
+    # 称号を統合
+    existing_ids = {t["id"] for t in dst["titles"]}
+    for t in src["titles"]:
+        if t["id"] not in existing_ids:
+            dst["titles"].append(t)
+            existing_ids.add(t["id"])
+    if not dst.get("equipped_title") and src.get("equipped_title"):
+        dst["equipped_title"] = src["equipped_title"]
+        dst["equipped_color"] = src.get("equipped_color", "gold")
+
+    # 戦績・学習履歴を合算
+    s_st = src["stats"]
+    d_st = dst["stats"]
+    for k in ("matches", "wins", "rank_sum", "total_turns", "pass_count", "keep_one_opportunities", "keep_one_count"):
+        d_st[k] = d_st.get(k, 0) + s_st.get(k, 0)
+
+    for a_name, cnt in s_st.get("anime_counts", {}).items():
+        d_st["anime_counts"][a_name] = d_st["anime_counts"].get(a_name, 0) + cnt
+    for va_name, cnt in s_st.get("actor_counts", {}).items():
+        d_st["actor_counts"][va_name] = d_st["actor_counts"].get(va_name, 0) + cnt
+
+    evaluate_auto_titles(dst)
+    await save_user(dst)
+    return True, f"「{src['name']} (#{from_cid[-4:]})」の戦績・称号を「{dst['name']} (#{to_cid[-4:]})」へ統合しました！"
 
 
 def evaluate_auto_titles(user: Dict[str, Any]):
@@ -476,26 +638,48 @@ def build_title_progress_catalog(user: Dict[str, Any]) -> Dict[str, List[Dict[st
 
 
 async def list_all_users_summary() -> List[Dict[str, Any]]:
+    """全ログイン履歴ユーザーのプロフィール・称号・ログイン回数・最終ログイン時刻一覧"""
     res = []
     if USE_POSTGRES and pool:
         try:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
                     await cur.execute(
-                        "SELECT client_id, name, bio, equipped_title, titles_json, stats_json FROM users ORDER BY updated_at DESC LIMIT 200"
+                        """
+                        SELECT client_id, name, bio, equipped_title, titles_json, stats_json,
+                               login_count, first_login_at, last_login_at, is_muted, is_banned
+                        FROM users
+                        ORDER BY last_login_at DESC, updated_at DESC
+                        LIMIT 500
+                        """
                     )
                     rows = await cur.fetchall()
                     for r in rows:
                         st = json.loads(r[5] or "{}")
+                        titles = json.loads(r[4] or "[]")
+                        eq = r[3] or ""
+                        eq_color = "gold"
+                        for t in titles:
+                            if t.get("label") == eq:
+                                eq_color = t.get("color", "gold")
+                                break
+                        top_animes = sorted(st.get("anime_counts", {}).items(), key=lambda x: x[1], reverse=True)[:5]
                         res.append({
                             "client_id": r[0],
                             "name": r[1],
                             "bio": r[2],
-                            "equipped_title": r[3],
-                            "titles": json.loads(r[4] or "[]"),
+                            "equipped_title": eq,
+                            "equipped_color": eq_color,
+                            "titles": titles,
                             "total_turns": st.get("total_turns", 0),
                             "matches": st.get("matches", 0),
                             "wins": st.get("wins", 0),
+                            "login_count": r[6] or 0,
+                            "first_login_at": r[7] or "-",
+                            "last_login_at": r[8] or "-",
+                            "is_muted": bool(r[9]),
+                            "is_banned": bool(r[10]),
+                            "top_animes": [{"name": k, "count": v} for k, v in top_animes],
                         })
             return res
         except Exception as e:
@@ -503,23 +687,33 @@ async def list_all_users_summary() -> List[Dict[str, Any]]:
 
     db = _load_local_json()
     for cid, u in db.get("users", {}).items():
-        st = u.get("stats", {})
+        merged = _merge_user_defaults(u)
+        st = merged.get("stats", {})
+        top_animes = sorted(st.get("anime_counts", {}).items(), key=lambda x: x[1], reverse=True)[:5]
         res.append({
             "client_id": cid,
-            "name": u.get("name", ""),
-            "bio": u.get("bio", ""),
-            "equipped_title": u.get("equipped_title", ""),
-            "titles": u.get("titles", []),
+            "name": merged["name"],
+            "bio": merged["bio"],
+            "equipped_title": merged["equipped_title"],
+            "equipped_color": merged["equipped_color"],
+            "titles": merged["titles"],
             "total_turns": st.get("total_turns", 0),
             "matches": st.get("matches", 0),
             "wins": st.get("wins", 0),
+            "login_count": merged["login_count"],
+            "first_login_at": merged["first_login_at"],
+            "last_login_at": merged["last_login_at"],
+            "is_muted": merged["is_muted"],
+            "is_banned": merged["is_banned"],
+            "top_animes": [{"name": k, "count": v} for k, v in top_animes],
         })
+    res.sort(key=lambda x: x.get("last_login_at", ""), reverse=True)
     return res
 
 
+# --------- @GM メールボックス管理 ---------
 async def add_gm_message(sender_id: str, sender_name: str, body: str):
-    jst = datetime.timezone(datetime.timedelta(hours=9))
-    now_str = datetime.datetime.now(jst).strftime("%Y-%m-%d %H:%M")
+    now_str = now_jst_full()
     mid = f"gmmsg_{''.join(random.choices(string.ascii_lowercase + string.digits, k=8))}"
 
     if USE_POSTGRES and pool:
@@ -527,7 +721,7 @@ async def add_gm_message(sender_id: str, sender_name: str, body: str):
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
                     await cur.execute(
-                        "INSERT INTO gm_messages (msg_id, sender_id, sender_name, body, created_at) VALUES (%s, %s, %s, %s, %s)",
+                        "INSERT INTO gm_messages (msg_id, sender_id, sender_name, body, is_read, created_at) VALUES (%s, %s, %s, %s, FALSE, %s)",
                         (mid, sender_id, sender_name, body[:500], now_str),
                     )
             return
@@ -541,10 +735,11 @@ async def add_gm_message(sender_id: str, sender_name: str, body: str):
         "sender_id": sender_id,
         "sender_name": sender_name,
         "body": body[:500],
+        "is_read": False,
         "created_at": now_str,
     })
-    if len(msgs) > 100:
-        db["gm_messages"] = msgs[-100:]
+    if len(msgs) > 200:
+        db["gm_messages"] = msgs[-200:]
     _save_local_json(db)
 
 
@@ -554,7 +749,7 @@ async def get_gm_messages() -> List[Dict[str, Any]]:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
                     await cur.execute(
-                        "SELECT msg_id, sender_id, sender_name, body, created_at FROM gm_messages ORDER BY created_at DESC LIMIT 80"
+                        "SELECT msg_id, sender_id, sender_name, body, is_read, created_at FROM gm_messages ORDER BY created_at DESC LIMIT 200"
                     )
                     rows = await cur.fetchall()
                     return [
@@ -563,7 +758,8 @@ async def get_gm_messages() -> List[Dict[str, Any]]:
                             "sender_id": r[1],
                             "sender_name": r[2],
                             "body": r[3],
-                            "created_at": r[4],
+                            "is_read": bool(r[4]),
+                            "created_at": r[5],
                         }
                         for r in rows
                     ]
@@ -571,7 +767,27 @@ async def get_gm_messages() -> List[Dict[str, Any]]:
             print(f"DB get_gm_messages エラー: {e}")
 
     db = _load_local_json()
-    return list(reversed(db.get("gm_messages", [])[-80:]))
+    return list(reversed(db.get("gm_messages", [])[-200:]))
+
+
+async def mark_gm_message_read(msg_id: str, is_read: bool = True):
+    if USE_POSTGRES and pool:
+        try:
+            async with pool.connection() as conn:
+                async with conn.cursor() as cur:
+                    if msg_id == "ALL":
+                        await cur.execute("UPDATE gm_messages SET is_read = %s", (is_read,))
+                    else:
+                        await cur.execute("UPDATE gm_messages SET is_read = %s WHERE msg_id = %s", (is_read, msg_id))
+            return
+        except Exception as e:
+            print(f"DB mark_gm_message_read エラー: {e}")
+
+    db = _load_local_json()
+    for m in db.get("gm_messages", []):
+        if msg_id == "ALL" or m.get("msg_id") == msg_id:
+            m["is_read"] = is_read
+    _save_local_json(db)
 
 
 async def delete_gm_message(msg_id: str):
@@ -589,6 +805,155 @@ async def delete_gm_message(msg_id: str):
     _save_local_json(db)
 
 
+# --------- 未登録作品（強制出し・宣言）ログ管理 ---------
+async def add_unregistered_log(actor1: str, actor2: str, anime_name: str, declared_by: str):
+    now_str = now_jst_full()
+    lid = f"unreg_{''.join(random.choices(string.ascii_lowercase + string.digits, k=8))}"
+    if USE_POSTGRES and pool:
+        try:
+            async with pool.connection() as conn:
+                async with conn.cursor() as cur:
+                    await cur.execute(
+                        "INSERT INTO unregistered_logs (log_id, actor1, actor2, anime_name, declared_by, created_at) VALUES (%s, %s, %s, %s, %s, %s)",
+                        (lid, actor1[:60], actor2[:60], anime_name[:100], declared_by[:40], now_str),
+                    )
+            return
+        except Exception as e:
+            print(f"DB add_unregistered_log エラー: {e}")
+
+    db = _load_local_json()
+    logs = db.setdefault("unregistered_logs", [])
+    logs.append({
+        "log_id": lid,
+        "actor1": actor1[:60],
+        "actor2": actor2[:60],
+        "anime_name": anime_name[:100],
+        "declared_by": declared_by[:40],
+        "created_at": now_str,
+    })
+    if len(logs) > 200:
+        db["unregistered_logs"] = logs[-200:]
+    _save_local_json(db)
+
+
+async def get_unregistered_logs() -> List[Dict[str, Any]]:
+    if USE_POSTGRES and pool:
+        try:
+            async with pool.connection() as conn:
+                async with conn.cursor() as cur:
+                    await cur.execute(
+                        "SELECT log_id, actor1, actor2, anime_name, declared_by, created_at FROM unregistered_logs ORDER BY created_at DESC LIMIT 150"
+                    )
+                    rows = await cur.fetchall()
+                    return [
+                        {
+                            "log_id": r[0],
+                            "actor1": r[1],
+                            "actor2": r[2],
+                            "anime_name": r[3],
+                            "declared_by": r[4],
+                            "created_at": r[5],
+                        }
+                        for r in rows
+                    ]
+        except Exception as e:
+            print(f"DB get_unregistered_logs エラー: {e}")
+
+    db = _load_local_json()
+    return list(reversed(db.get("unregistered_logs", [])[-150:]))
+
+
+async def delete_unregistered_log(log_id: str):
+    if USE_POSTGRES and pool:
+        try:
+            async with pool.connection() as conn:
+                async with conn.cursor() as cur:
+                    if log_id == "ALL":
+                        await cur.execute("DELETE FROM unregistered_logs")
+                    else:
+                        await cur.execute("DELETE FROM unregistered_logs WHERE log_id = %s", (log_id,))
+            return
+        except Exception as e:
+            print(f"DB delete_unregistered_log エラー: {e}")
+
+    db = _load_local_json()
+    if log_id == "ALL":
+        db["unregistered_logs"] = []
+    else:
+        db["unregistered_logs"] = [x for x in db.get("unregistered_logs", []) if x.get("log_id") != log_id]
+    _save_local_json(db)
+
+
+# --------- GM特選おすすめデッキ配信 ---------
+async def get_featured_decks() -> List[Dict[str, Any]]:
+    if USE_POSTGRES and pool:
+        try:
+            async with pool.connection() as conn:
+                async with conn.cursor() as cur:
+                    await cur.execute(
+                        "SELECT deck_id, title, description, deck_code, created_at FROM featured_decks ORDER BY created_at DESC LIMIT 20"
+                    )
+                    rows = await cur.fetchall()
+                    return [
+                        {
+                            "deck_id": r[0],
+                            "title": r[1],
+                            "description": r[2],
+                            "deck_code": r[3],
+                            "created_at": r[4],
+                        }
+                        for r in rows
+                    ]
+        except Exception as e:
+            print(f"DB get_featured_decks エラー: {e}")
+
+    db = _load_local_json()
+    return list(reversed(db.get("featured_decks", [])[-20:]))
+
+
+async def add_featured_deck(title: str, description: str, deck_code: str):
+    now_str = now_jst_full()
+    did = f"deck_{''.join(random.choices(string.ascii_lowercase + string.digits, k=6))}"
+    if USE_POSTGRES and pool:
+        try:
+            async with pool.connection() as conn:
+                async with conn.cursor() as cur:
+                    await cur.execute(
+                        "INSERT INTO featured_decks (deck_id, title, description, deck_code, created_at) VALUES (%s, %s, %s, %s, %s)",
+                        (did, title[:40], description[:100], deck_code, now_str),
+                    )
+            return
+        except Exception as e:
+            print(f"DB add_featured_deck エラー: {e}")
+
+    db = _load_local_json()
+    decks = db.setdefault("featured_decks", [])
+    decks.append({
+        "deck_id": did,
+        "title": title[:40],
+        "description": description[:100],
+        "deck_code": deck_code,
+        "created_at": now_str,
+    })
+    _save_local_json(db)
+
+
+async def delete_featured_deck(deck_id: str):
+    if USE_POSTGRES and pool:
+        try:
+            async with pool.connection() as conn:
+                async with conn.cursor() as cur:
+                    await cur.execute("DELETE FROM featured_decks WHERE deck_id = %s", (deck_id,))
+            return
+        except Exception as e:
+            print(f"DB delete_featured_deck エラー: {e}")
+
+    db = _load_local_json()
+    db["featured_decks"] = [d for d in db.get("featured_decks", []) if d.get("deck_id") != deck_id]
+    _save_local_json(db)
+
+
+# --------- 期間限定ゴーストイベント管理 ---------
 async def get_active_ghost_events() -> List[Dict[str, Any]]:
     jst = datetime.timezone(datetime.timedelta(hours=9))
     now_str = datetime.datetime.now(jst).strftime("%Y-%m-%dT%H:%M")
