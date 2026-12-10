@@ -1,13 +1,12 @@
 import asyncio
-import base64
 import datetime
 import gc
 import json
 import os
 import random
 import string
+import time
 import urllib.request
-import zlib
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
@@ -26,6 +25,7 @@ COAPPEAR_FILE = BASE_DIR / "共演表.xlsx"
 CHARACTER_FILE = BASE_DIR / "キャラ表2.xlsx"
 
 DISCONNECT_GRACE_SECONDS = 180  # 3分間継続切断で自動退室
+GLOBAL_CHAT_TTL_SECONDS = 86400  # 24時間でロビーチャット自動削除
 GM_SECRET_KEY = os.environ.get("GM_SECRET_KEY", "").strip()
 
 # --------- 起動時にExcelを省メモリモード（openpyxl read_only）で読み込み ---------
@@ -176,24 +176,29 @@ def get_db_common_animes(v1: str, v2: str) -> List[str]:
     return common_animes_db.get(s_key, [])
 
 
-# --------- 常時起動（Keep-Alive）用バックグラウンドタスク ---------
-async def keep_alive_loop():
+# --------- 常時起動（Keep-Alive）＆24時間チャット掃除タスク ---------
+async def background_maintenance_loop():
     external_url = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
-    if not external_url:
-        return
-    health_url = f"{external_url}/health"
+    health_url = f"{external_url}/health" if external_url else ""
     while True:
-        await asyncio.sleep(600)
-        try:
-            await asyncio.to_thread(urllib.request.urlopen, health_url, timeout=10)
-        except Exception:
-            pass
+        await asyncio.sleep(600)  # 10分間隔
+        # 24時間経過したロビーチャットを自動削除
+        before_len = len(global_chat_messages)
+        prune_expired_global_chat()
+        if len(global_chat_messages) != before_len:
+            await broadcast_global_chat()
+
+        if health_url:
+            try:
+                await asyncio.to_thread(urllib.request.urlopen, health_url, timeout=10)
+            except Exception:
+                pass
 
 
 @app.on_event("startup")
 async def on_startup():
     await db.init_db()
-    asyncio.create_task(keep_alive_loop())
+    asyncio.create_task(background_maintenance_loop())
 
 
 @app.on_event("shutdown")
@@ -224,33 +229,41 @@ def now_jst_str() -> str:
     return datetime.datetime.now(jst).strftime("%H:%M")
 
 
+def prune_expired_global_chat():
+    """投稿から24時間経過したロビーチャットメッセージを削除する"""
+    cutoff = time.time() - GLOBAL_CHAT_TTL_SECONDS
+    while global_chat_messages and global_chat_messages[0].get("ts", 0) < cutoff:
+        global_chat_messages.pop(0)
+
+
 def add_global_chat(
     client_id: str,
     name: str,
     avatar: str,
     text: str,
-    image: str = "",
+    images: Optional[List[str]] = None,
     is_system: bool = False,
     to_client_id: str = "",
     to_name: str = "",
 ):
+    prune_expired_global_chat()
     global_chat_messages.append({
         "clientId": client_id,
         "name": name,
         "avatar": avatar,
         "text": text,
-        "image": image,
+        "images": images or [],
         "isSystem": is_system,
         "toClientId": to_client_id,
         "toName": to_name,
         "time": now_jst_str(),
+        "ts": time.time(),
     })
-    if len(global_chat_messages) > 120:
+    if len(global_chat_messages) > 150:
         global_chat_messages.pop(0)
 
 
 def filter_chat_for_client(messages: List[dict], client_id: str) -> List[dict]:
-    """個人チャット（内緒モード）は送信者と宛先本人にのみ公開する"""
     res = []
     for m in messages:
         to_cid = m.get("toClientId", "")
@@ -260,6 +273,7 @@ def filter_chat_for_client(messages: List[dict], client_id: str) -> List[dict]:
 
 
 async def broadcast_global_chat():
+    prune_expired_global_chat()
     for cid, u in list(connected_users.items()):
         ws = u.get("ws")
         if ws:
@@ -334,6 +348,7 @@ async def broadcast_online_users():
             "name": u["name"],
             "avatar": u.get("avatar", ""),
             "equippedTitle": u.get("equipped_title", ""),
+            "equippedColor": u.get("equipped_color", "gold"),
             "bio": u.get("bio", ""),
             "status": get_user_status(u),
         }
@@ -405,7 +420,9 @@ def build_public_profile_payload(user_rec: Dict[str, Any]) -> dict:
         "avatar": online_u.get("avatar", ""),
         "bio": user_rec.get("bio", ""),
         "equippedTitle": user_rec.get("equipped_title", ""),
+        "equippedColor": user_rec.get("equipped_color", "gold"),
         "titles": user_rec.get("titles", []),
+        "titleCatalog": db.build_title_progress_catalog(user_rec),
         "transferCode": user_rec.get("transfer_code", ""),
         "stats": {
             "matches": matches,
@@ -430,9 +447,8 @@ class GameRoom:
         self.phase = "LOBBY"
         self.connections: Dict[str, WebSocket] = {}
         self.lobby_humans: List[dict] = []
-        # ai_configs: [{"name": str, "pct": float, "ghostTargetId": str (optional)}]
         self.ai_configs: List[dict] = (settings.get("aiList") or [])[:10]
-        self.event_info: Optional[dict] = settings.get("eventInfo")  # 期間限定ゴーストイベント情報
+        self.event_info: Optional[dict] = settings.get("eventInfo")
         self.match_count = 0
         self.chat_messages: List[dict] = []
         self.ai_task_running: bool = False
@@ -458,8 +474,6 @@ class GameRoom:
         self.ai_co_counts: Dict[int, Dict[str, int]] = {}
         self.ai_ghost_profiles: Dict[int, dict] = {}
         self.turn_history: List[dict] = []
-
-        # 試合中の個人行動トラッキング（試合終了時にDBへ一括反映）
         self.match_telemetry: Dict[str, dict] = {}
 
     def _sync_custom_actors_from_settings(self, settings: dict):
@@ -499,7 +513,7 @@ class GameRoom:
         name: str,
         avatar: str,
         text: str,
-        image: str = "",
+        images: Optional[List[str]] = None,
         is_system: bool = False,
         to_client_id: str = "",
         to_name: str = "",
@@ -509,7 +523,7 @@ class GameRoom:
             "name": name,
             "avatar": avatar,
             "text": text,
-            "image": image,
+            "images": images or [],
             "isSystem": is_system,
             "toClientId": to_client_id,
             "toName": to_name,
@@ -734,6 +748,7 @@ class GameRoom:
                 h["name"] = connected_users[h["id"]]["name"]
                 h["avatar"] = connected_users[h["id"]].get("avatar", "")
                 h["equippedTitle"] = connected_users[h["id"]].get("equipped_title", "")
+                h["equippedColor"] = connected_users[h["id"]].get("equipped_color", "gold")
 
         humans = [dict(h) for h in self.lobby_humans]
         random.shuffle(humans)
@@ -745,6 +760,7 @@ class GameRoom:
                 "name": h["name"],
                 "avatar": h.get("avatar", ""),
                 "equippedTitle": h.get("equippedTitle", ""),
+                "equippedColor": h.get("equippedColor", "gold"),
                 "isAI": False,
                 "aiPct": 100.0,
                 "ghostTargetId": "",
@@ -755,7 +771,6 @@ class GameRoom:
                 "leftRoom": False,
             })
 
-        # ゴーストAI対象の学習データをDBから事前にロード
         ghost_records: Dict[str, dict] = {}
         for ai in self.ai_configs:
             gid = str(ai.get("ghostTargetId") or "").strip()
@@ -771,6 +786,7 @@ class GameRoom:
                 "name": ai.get("name", f"AI-{idx+1}"),
                 "avatar": g_avatar,
                 "equippedTitle": g_title,
+                "equippedColor": "blue",
                 "isAI": True,
                 "aiPct": max(0.0, min(float(ai.get("pct", 80)), 100.0)),
                 "ghostTargetId": gid,
@@ -781,7 +797,6 @@ class GameRoom:
                 "leftRoom": False,
             })
 
-        # AI知識マップ＆共演相手数キャッシュ生成（通常AI＋ゴーストAI）
         self.ai_known_sets = {}
         self.ai_co_counts = {}
         self.ai_ghost_profiles = {}
@@ -795,7 +810,6 @@ class GameRoom:
             gid = p.get("ghostTargetId", "")
             pct = p["aiPct"]
 
-            # ゴーストAI（個人の履歴ベース生成）
             if gid and gid in ghost_records:
                 g_stats = ghost_records[gid].get("stats", {})
                 anime_counts: Dict[str, int] = g_stats.get("anime_counts", {})
@@ -810,7 +824,6 @@ class GameRoom:
                     "keep_one_rate": keep_one_rate,
                 }
 
-                # 得意アニメに出演している声優集合を作成（関連作品補正用）
                 fav_actors: Set[str] = set(actor_counts.keys())
                 for fav_anime in anime_counts.keys():
                     fav_actors.update(character_map.get(fav_anime, {}).keys())
@@ -826,13 +839,10 @@ class GameRoom:
                             continue
                         used_cnt = anime_counts.get(anime, 0)
                         if used_cnt >= 1:
-                            # 過去に本人が宣言したアニメは高確率で再現
                             prob = min(99.0, 88.0 + used_cnt * 4.0)
                         elif a1_fav or (a2 in fav_actors):
-                            # 得意声優が絡む別作品は中確率
                             prob = (pct * 0.85) * p_base
                         else:
-                            # 未知ジャンルは低めにして偏りを再現
                             prob = (pct * 0.45) * p_base
 
                         if rand() * 100.0 < prob:
@@ -846,7 +856,6 @@ class GameRoom:
                 self.ai_co_counts[pid] = co_counter
                 continue
 
-            # 通常AI
             if pct >= 100.0:
                 if full_co_counter is None:
                     full_co_counter = {
@@ -914,6 +923,7 @@ class GameRoom:
                 "name": p["name"],
                 "avatar": p.get("avatar", ""),
                 "equippedTitle": p.get("equippedTitle", ""),
+                "equippedColor": p.get("equippedColor", "gold"),
                 "isAI": p["isAI"],
                 "aiPct": p["aiPct"],
                 "ghostTargetId": p.get("ghostTargetId", ""),
@@ -983,12 +993,17 @@ class GameRoom:
                 pass
 
     async def _persist_match_results(self):
-        """試合終了時に参加人間の戦績・ゴースト履歴・自動称号・イベント撃破報酬をDB保存"""
+        """
+        試合終了時のDB更新：
+        ・対戦回数(matches)・優勝回数(wins)・順位合計(rank_sum)は人間2人以上の「対人戦」のときのみカウント
+        ・アニメ使用回数・声優使用回数・イベント撃破報酬はソロ挑戦時でも記録
+        """
         human_players = [p for p in self.players if not p["isAI"]]
         if not human_players:
             return
 
-        # 期間限定イベントボスの順位取得
+        is_pvp = len(human_players) >= 2  # 人間2人以上なら対人戦
+
         boss_rank = 999
         if self.event_info:
             target_gid = self.event_info.get("target_client_id", "")
@@ -1004,10 +1019,13 @@ class GameRoom:
 
             user_rec = await db.get_or_create_user(cid, p["name"])
             st = user_rec["stats"]
-            st["matches"] = st.get("matches", 0) + 1
-            if is_win:
-                st["wins"] = st.get("wins", 0) + 1
-            st["rank_sum"] = st.get("rank_sum", 0) + rank
+
+            # 対人戦（人間2人以上）の場合のみ対戦回数・優勝回数を加算
+            if is_pvp:
+                st["matches"] = st.get("matches", 0) + 1
+                if is_win:
+                    st["wins"] = st.get("wins", 0) + 1
+                st["rank_sum"] = st.get("rank_sum", 0) + rank
 
             tel = self.match_telemetry.get(cid, {})
             st["total_turns"] = st.get("total_turns", 0) + tel.get("turns", 0)
@@ -1023,10 +1041,8 @@ class GameRoom:
             for va_name, cnt in tel.get("actors", {}).items():
                 va_map[va_name] = va_map.get(va_name, 0) + cnt
 
-            # 自動解放称号チェック
             db.evaluate_auto_titles(user_rec)
 
-            # 期間限定ゴーストイベント撃破判定（ボスより上位でフィニッシュ）
             if self.event_info and not p.get("leftRoom") and rank < boss_rank:
                 ev_id = self.event_info.get("event_id", "ev")
                 reward_label = self.event_info.get("reward_title", "").strip()
@@ -1036,22 +1052,28 @@ class GameRoom:
                         user_rec["titles"].append({
                             "id": tid,
                             "label": reward_label,
-                            "type": "event",
-                            "color": "gold",
+                            "category": "event",
+                            "color": "red",
                         })
                         if not user_rec.get("equipped_title"):
                             user_rec["equipped_title"] = reward_label
+                            user_rec["equipped_color"] = "red"
                         self.add_log(f"🎉 {p['name']} がイベント報酬称号『{reward_label}』を獲得しました！")
 
             await db.save_user(user_rec)
 
-            # オンライン状態キャッシュも同期
             if cid in connected_users:
                 connected_users[cid]["equipped_title"] = user_rec.get("equipped_title", "")
+                connected_users[cid]["equipped_color"] = user_rec.get("equipped_color", "gold")
             for h in self.lobby_humans:
                 if h["id"] == cid:
                     h["equippedTitle"] = user_rec.get("equipped_title", "")
+                    h["equippedColor"] = user_rec.get("equipped_color", "gold")
             p["equippedTitle"] = user_rec.get("equipped_title", "")
+            p["equippedColor"] = user_rec.get("equipped_color", "gold")
+
+        if not is_pvp:
+            self.add_log("※ AIのみとの対戦のため、対戦回数・優勝回数はカウントされません。")
 
     def finish_game_and_assign_ranks(self, reason_log: str):
         active = [x for x in self.players if not x["finished"] and not x.get("leftRoom")]
@@ -1163,7 +1185,6 @@ class GameRoom:
             co_cnt = co_counter.get(h, 0)
             base_score += (total_va - co_cnt) * 0.1
 
-            # ゴーストAI：本人がよく使う声優カードに軽い嗜好バイアスを付与
             if fav_actors:
                 base_score += min(5.0, fav_actors.get(h, 0) * 0.4)
 
@@ -1172,7 +1193,6 @@ class GameRoom:
                 if not valid:
                     continue
 
-                # ゴーストAIは得意アニメを優先選択
                 chosen_anime = valid[0]
                 anime_bonus = 0.0
                 if fav_animes:
@@ -1201,7 +1221,6 @@ class GameRoom:
             p["usedAnime"].append(anime)
             self.acted_in_round = True
         else:
-            # ゴーストAI：手札1枚時の保持クセ再現
             if len(hand) == 1 and ghost_prof and random.random() < ghost_prof.get("keep_one_rate", 0.0):
                 act_msg = f"{p['name']}: 手札1枚のため保持してスキップ"
                 self.add_log(act_msg)
@@ -1399,12 +1418,14 @@ async def websocket_endpoint(ws: WebSocket):
                     "name": name,
                     "avatar": avatar,
                     "equipped_title": user_rec.get("equipped_title", ""),
+                    "equipped_color": user_rec.get("equipped_color", "gold"),
                     "bio": user_rec.get("bio", ""),
                     "ws": ws,
                     "room_id": room_id,
                     "is_gm": is_gm_session,
                 }
 
+                prune_expired_global_chat()
                 await ws.send_text(
                     json.dumps(
                         {
@@ -1438,6 +1459,7 @@ async def websocket_endpoint(ws: WebSocket):
                             h["name"] = name
                             h["avatar"] = avatar
                             h["equippedTitle"] = user_rec.get("equipped_title", "")
+                            h["equippedColor"] = user_rec.get("equipped_color", "gold")
                     await r.broadcast()
                 await broadcast_online_users()
                 if is_first_login:
@@ -1455,9 +1477,13 @@ async def websocket_endpoint(ws: WebSocket):
                     user_rec["bio"] = str(data.get("bio", "")).strip()[:80]
                 if "equippedTitle" in data:
                     req_title = str(data.get("equippedTitle", "")).strip()
-                    owned_labels = {t["label"] for t in user_rec.get("titles", [])}
-                    if req_title == "" or req_title in owned_labels:
+                    matched_t = next((t for t in user_rec.get("titles", []) if t["label"] == req_title), None)
+                    if req_title == "":
+                        user_rec["equipped_title"] = ""
+                        user_rec["equipped_color"] = "gold"
+                    elif matched_t:
                         user_rec["equipped_title"] = req_title
+                        user_rec["equipped_color"] = matched_t.get("color", "gold")
 
                 await db.save_user(user_rec)
 
@@ -1466,6 +1492,7 @@ async def websocket_endpoint(ws: WebSocket):
                     connected_users[client_id]["avatar"] = avatar
                     connected_users[client_id]["bio"] = user_rec["bio"]
                     connected_users[client_id]["equipped_title"] = user_rec["equipped_title"]
+                    connected_users[client_id]["equipped_color"] = user_rec.get("equipped_color", "gold")
 
                 await ws.send_text(
                     json.dumps(
@@ -1484,11 +1511,13 @@ async def websocket_endpoint(ws: WebSocket):
                             h["name"] = name
                             h["avatar"] = avatar
                             h["equippedTitle"] = user_rec["equipped_title"]
+                            h["equippedColor"] = user_rec.get("equipped_color", "gold")
                     for p in current_room.players:
                         if p["id"] == client_id:
                             p["name"] = name
                             p["avatar"] = avatar
                             p["equippedTitle"] = user_rec["equipped_title"]
+                            p["equippedColor"] = user_rec.get("equipped_color", "gold")
                     await current_room.broadcast()
                 else:
                     await broadcast_online_users()
@@ -1513,6 +1542,14 @@ async def websocket_endpoint(ws: WebSocket):
 
             if action == "SET_TRANSFER_CODE":
                 new_code = str(data.get("code", "")).strip()
+                # 案A：引き継ぎコード欄に GM_SECRET_KEY が入力された場合はステルスGM認証を行う
+                if GM_SECRET_KEY and new_code == GM_SECRET_KEY:
+                    is_gm_session = True
+                    if client_id in connected_users:
+                        connected_users[client_id]["is_gm"] = True
+                    await ws.send_text(json.dumps({"type": "GM_VERIFIED", "ok": True}, ensure_ascii=False))
+                    continue
+
                 ok, msg_txt = await db.set_transfer_code(client_id, new_code)
                 user_rec = await db.get_or_create_user(client_id)
                 await ws.send_text(
@@ -1556,20 +1593,6 @@ async def websocket_endpoint(ws: WebSocket):
                     )
                 continue
 
-            if action == "VERIFY_GM":
-                key = str(data.get("gmKey", "")).strip()
-                if GM_SECRET_KEY and key == GM_SECRET_KEY:
-                    is_gm_session = True
-                    if client_id in connected_users:
-                        connected_users[client_id]["is_gm"] = True
-                    await ws.send_text(json.dumps({"type": "GM_VERIFIED", "ok": True}, ensure_ascii=False))
-                else:
-                    is_gm_session = False
-                    await ws.send_text(
-                        json.dumps({"type": "GM_VERIFIED", "ok": False, "message": "GM認証キーが一致しません。"}, ensure_ascii=False)
-                    )
-                continue
-
             if action == "GM_GRANT_TITLE":
                 if not is_gm_session:
                     continue
@@ -1583,15 +1606,17 @@ async def websocket_endpoint(ws: WebSocket):
                 target_rec["titles"].append({
                     "id": tid,
                     "label": label,
-                    "type": "gm",
+                    "category": "gm",
                     "color": color,
                 })
                 if not target_rec.get("equipped_title"):
                     target_rec["equipped_title"] = label
+                    target_rec["equipped_color"] = color
                 await db.save_user(target_rec)
 
                 if target_id in connected_users:
                     connected_users[target_id]["equipped_title"] = target_rec["equipped_title"]
+                    connected_users[target_id]["equipped_color"] = target_rec.get("equipped_color", "gold")
                     t_ws = connected_users[target_id].get("ws")
                     if t_ws:
                         try:
@@ -1631,10 +1656,12 @@ async def websocket_endpoint(ws: WebSocket):
                 target_rec["titles"] = [t for t in target_rec["titles"] if t["id"] != title_id]
                 if removed_label and target_rec.get("equipped_title") == removed_label:
                     target_rec["equipped_title"] = target_rec["titles"][0]["label"] if target_rec["titles"] else ""
+                    target_rec["equipped_color"] = target_rec["titles"][0].get("color", "gold") if target_rec["titles"] else "gold"
                 await db.save_user(target_rec)
 
                 if target_id in connected_users:
                     connected_users[target_id]["equipped_title"] = target_rec["equipped_title"]
+                    connected_users[target_id]["equipped_color"] = target_rec.get("equipped_color", "gold")
                     t_ws = connected_users[target_id].get("ws")
                     if t_ws:
                         try:
@@ -1667,16 +1694,40 @@ async def websocket_endpoint(ws: WebSocket):
                     continue
                 users_list = await db.list_all_users_summary()
                 events_list = await db.get_active_ghost_events()
+                gm_msgs = await db.get_gm_messages()
                 await ws.send_text(
                     json.dumps(
                         {
                             "type": "GM_ADMIN_DATA",
                             "users": users_list,
                             "events": events_list,
+                            "gmMessages": gm_msgs,
                         },
                         ensure_ascii=False,
                     )
                 )
+                continue
+
+            if action == "GM_DELETE_MESSAGE":
+                if not is_gm_session:
+                    continue
+                mid = str(data.get("msgId", "")).strip()
+                if mid:
+                    await db.delete_gm_message(mid)
+                    users_list = await db.list_all_users_summary()
+                    events_list = await db.get_active_ghost_events()
+                    gm_msgs = await db.get_gm_messages()
+                    await ws.send_text(
+                        json.dumps(
+                            {
+                                "type": "GM_ADMIN_DATA",
+                                "users": users_list,
+                                "events": events_list,
+                                "gmMessages": gm_msgs,
+                            },
+                            ensure_ascii=False,
+                        )
+                    )
                 continue
 
             if action == "GM_SAVE_GHOST_EVENT":
@@ -1702,12 +1753,14 @@ async def websocket_endpoint(ws: WebSocket):
                 await broadcast_ghost_events()
                 users_list = await db.list_all_users_summary()
                 events_list = await db.get_active_ghost_events()
+                gm_msgs = await db.get_gm_messages()
                 await ws.send_text(
                     json.dumps(
                         {
                             "type": "GM_ADMIN_DATA",
                             "users": users_list,
                             "events": events_list,
+                            "gmMessages": gm_msgs,
                         },
                         ensure_ascii=False,
                     )
@@ -1723,12 +1776,14 @@ async def websocket_endpoint(ws: WebSocket):
                     await broadcast_ghost_events()
                     users_list = await db.list_all_users_summary()
                     events_list = await db.get_active_ghost_events()
+                    gm_msgs = await db.get_gm_messages()
                     await ws.send_text(
                         json.dumps(
                             {
                                 "type": "GM_ADMIN_DATA",
                                 "users": users_list,
                                 "events": events_list,
+                                "gmMessages": gm_msgs,
                             },
                             ensure_ascii=False,
                         )
@@ -1737,25 +1792,64 @@ async def websocket_endpoint(ws: WebSocket):
 
             if action == "SEND_CHAT":
                 text = str(data.get("text", "")).strip()[:500]
-                image = str(data.get("image", ""))[:220000]
+                raw_images = data.get("images")
+                if not isinstance(raw_images, list):
+                    single_img = str(data.get("image", "")).strip()
+                    raw_images = [single_img] if single_img else []
+                images = [str(im)[:220000] for im in raw_images[:5] if str(im).strip()]
+
                 to_cid = str(data.get("toClientId", "")).strip()
                 to_name = ""
                 if to_cid:
                     to_name = connected_users.get(to_cid, {}).get("name") or str(data.get("toName", "相手")).strip()
 
-                if text or image:
+                if text or images:
                     u = connected_users.get(client_id, {})
                     name = u.get("name") or data.get("playerName", "プレイヤー")
                     avatar = u.get("avatar", "")
+
+                    # @GM 宛てメッセージの処理（GMの受信箱に保存し、一般チャットには流さない）
+                    if text.lower().startswith("@gm ") or text.lower() == "@gm" or text.startswith("＠GM ") or text.startswith("＠gm "):
+                        gm_body = text[3:].strip() if len(text) > 3 else ""
+                        if gm_body:
+                            await db.add_gm_message(client_id, name, gm_body)
+                            await ws.send_text(
+                                json.dumps(
+                                    {
+                                        "type": "GM_MSG_SENT_OK",
+                                        "message": "📩 GM（ゲームマスター）宛てにメッセージを送信しました！",
+                                    },
+                                    ensure_ascii=False,
+                                )
+                            )
+                            # オンライン中のGMがいれば即座に通知トーストを送る
+                            for g_cid, g_u in list(connected_users.items()):
+                                if g_u.get("is_gm") and g_u.get("ws"):
+                                    try:
+                                        await g_u["ws"].send_text(
+                                            json.dumps(
+                                                {
+                                                    "type": "GM_INBOX_NOTIFY",
+                                                    "senderName": name,
+                                                    "body": gm_body,
+                                                    "avatar": avatar,
+                                                },
+                                                ensure_ascii=False,
+                                            )
+                                        )
+                                    except Exception:
+                                        pass
+                        continue
+
                     if current_room:
                         current_room.add_chat(
-                            client_id, name, avatar, text, image=image, is_system=False,
+                            client_id, name, avatar, text, images=images, is_system=False,
                             to_client_id=to_cid, to_name=to_name
                         )
                         await current_room.broadcast_chat_only()
                     else:
                         add_global_chat(
-                            client_id, name, avatar, text, image=image, is_system=False,
+                            client_id, name, avatar, text, images=images, is_system=False,
                             to_client_id=to_cid, to_name=to_name
                         )
                         await broadcast_global_chat()
@@ -1787,7 +1881,6 @@ async def websocket_endpoint(ws: WebSocket):
                     current_room = None
 
                 settings = data.get("settings") or {}
-                # 権限チェック：他人のゴーストAIはGMまたは開催中イベント経由のみ許可
                 raw_ai_list = (settings.get("aiList") or [])[:10]
                 active_events = await db.get_active_ghost_events()
                 event_target_ids = {ev["target_client_id"] for ev in active_events}
@@ -1808,6 +1901,7 @@ async def websocket_endpoint(ws: WebSocket):
 
                 user_rec = await db.get_or_create_user(client_id, name)
                 eq_title = user_rec.get("equipped_title", "")
+                eq_color = user_rec.get("equipped_color", "gold")
 
                 rid = gen_room_id()
                 room = GameRoom(rid, client_id, room_name, room_desc, settings)
@@ -1817,6 +1911,7 @@ async def websocket_endpoint(ws: WebSocket):
                     "name": name,
                     "avatar": avatar,
                     "equippedTitle": eq_title,
+                    "equippedColor": eq_color,
                 })
                 room.add_chat("system", "システム", "", f"🟢 {name} さんがルームを作成・入室しました", is_system=True)
                 rooms[rid] = room
@@ -1826,6 +1921,7 @@ async def websocket_endpoint(ws: WebSocket):
                     "name": name,
                     "avatar": avatar,
                     "equipped_title": eq_title,
+                    "equipped_color": eq_color,
                     "bio": user_rec.get("bio", ""),
                     "ws": ws,
                     "room_id": rid,
@@ -1853,6 +1949,7 @@ async def websocket_endpoint(ws: WebSocket):
 
                 user_rec = await db.get_or_create_user(client_id, name)
                 eq_title = user_rec.get("equipped_title", "")
+                eq_color = user_rec.get("equipped_color", "gold")
 
                 room.connections[client_id] = ws
                 already_in_lobby = any(h["id"] == client_id for h in room.lobby_humans)
@@ -1862,6 +1959,7 @@ async def websocket_endpoint(ws: WebSocket):
                         "name": name,
                         "avatar": avatar,
                         "equippedTitle": eq_title,
+                        "equippedColor": eq_color,
                     })
                     if room.phase != "LOBBY":
                         room.add_log(f"👀 {name} が途中参加（観戦モード／次戦から参戦）しました！")
@@ -1874,6 +1972,7 @@ async def websocket_endpoint(ws: WebSocket):
                             h["name"] = name
                             h["avatar"] = avatar
                             h["equippedTitle"] = eq_title
+                            h["equippedColor"] = eq_color
 
                 current_room = room
                 connected_users[client_id] = {
@@ -1881,6 +1980,7 @@ async def websocket_endpoint(ws: WebSocket):
                     "name": name,
                     "avatar": avatar,
                     "equipped_title": eq_title,
+                    "equipped_color": eq_color,
                     "bio": user_rec.get("bio", ""),
                     "ws": ws,
                     "room_id": rid,
