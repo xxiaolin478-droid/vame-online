@@ -174,7 +174,7 @@
 
     .btn-xs {
       padding: 4px 8px;
-      font-size: 0.75rem;
+      font-size: 0.74rem;
     }
 
     .btn-primary {
@@ -229,6 +229,39 @@
     .btn:disabled {
       opacity: 0.45;
       cursor: not-allowed;
+    }
+
+    /* システム状態バナー（メンテナンス・2倍期間・時間制限） */
+    .sys-status-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .sys-pill {
+      font-size: 0.76rem;
+      font-weight: bold;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .sys-maint {
+      background: #fee2e2;
+      color: #991b1b;
+      border: 1px solid #f87171;
+    }
+
+    .sys-double {
+      background: #fef08a;
+      color: #854d0e;
+      border: 1px solid #facc15;
+    }
+
+    .sys-timer {
+      background: #e0e7ff;
+      color: #3730a3;
+      border: 1px solid #a5b4fc;
     }
 
     /* 5段階称号バッジ（緑→青→銀→金→赤） */
@@ -346,7 +379,7 @@
     .modal-dialog {
       background: #fff;
       border-radius: 12px;
-      max-width: 600px;
+      max-width: 680px;
       width: 100%;
       max-height: 90vh;
       overflow-y: auto;
@@ -397,7 +430,7 @@
       color: var(--muted);
     }
 
-    /* 称号ジャンル別進捗タブ・プログレスバー */
+    /* タブ・プログレスバー */
     .catalog-tabs {
       display: flex;
       flex-wrap: wrap;
@@ -407,7 +440,7 @@
 
     .catalog-tab-btn {
       padding: 5px 9px;
-      font-size: 0.76rem;
+      font-size: 0.75rem;
       font-weight: bold;
       border: 1px solid var(--border);
       background: #f8fafc;
@@ -423,7 +456,7 @@
     }
 
     .catalog-list {
-      max-height: 240px;
+      max-height: 260px;
       overflow-y: auto;
       display: flex;
       flex-direction: column;
@@ -442,6 +475,11 @@
     .catalog-item.unlocked {
       border-color: #93c5fd;
       background: #f8fafc;
+    }
+
+    .catalog-item.unread-mail {
+      border-left: 4px solid #f59e0b;
+      background: #fffbeb;
     }
 
     .progress-bar-bg {
@@ -956,6 +994,19 @@
       font-size: 0.72rem;
       color: var(--muted);
       margin-bottom: 2px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+
+    .chat-del-btn {
+      background: none;
+      border: none;
+      color: #dc2626;
+      font-weight: bold;
+      cursor: pointer;
+      font-size: 0.78rem;
     }
 
     .chat-images-grid {
@@ -1437,11 +1488,11 @@
     </div>
   </div>
 
-  <!-- ========== GM専用：期間限定ゴーストイベント＆受信箱モーダル ========== -->
+  <!-- ========== GM専用：総合管理コンソールモーダル ========== -->
   <div id="gmAdminModalBackdrop" class="modal-backdrop hidden" onclick="if(event.target===this) closeGmAdminModal()">
     <div class="modal-dialog">
       <div class="modal-header">
-        <strong style="font-size:1rem;">👑 GM管理コンソール</strong>
+        <strong style="font-size:1rem;">👑 GM総合管理コンソール</strong>
         <button class="btn btn-outline btn-xs" onclick="closeGmAdminModal()">✕ 閉じる</button>
       </div>
       <div id="gmAdminModalBody">読み込み中...</div>
@@ -1491,6 +1542,9 @@
   </header>
 
   <main>
+    <!-- ========== システム状態バナー ========== -->
+    <div id="systemStatusBar" class="sys-status-bar hidden"></div>
+
     <!-- ========== 期間限定ゴーストイベント特設バナー ========== -->
     <div id="ghostEventsBanner" class="event-banner-card hidden">
       <div style="font-weight:bold; font-size:0.95rem; color:#fde047;">🔥 期間限定イベント開催中！</div>
@@ -1581,6 +1635,15 @@
           <div class="form-row">
             <label>軽い説明・募集メモ（任意）</label>
             <input type="text" id="roomDescInput" placeholder="例: 初心者OK！途中参加も歓迎です" />
+          </div>
+
+          <!-- GM専用：公式大会ルームチェック -->
+          <div id="gmTourneyOptionRow" class="form-row hidden"
+            style="background:#fffbeb;padding:8px;border:1px solid #fcd34d;border-radius:6px;">
+            <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;color:#92400e;">
+              <input type="checkbox" id="isTournamentRoomCheck" style="width:auto;" />
+              <span>🏆 公式大会ルームとして作成（自分は観戦審判専任になります）</span>
+            </label>
           </div>
 
           <!-- 折りたたみアコーディオン -->
@@ -1676,6 +1739,14 @@
           </div>
 
           <button class="btn btn-primary" id="createRoomBtn" onclick="createRoom()">ルームを作成する</button>
+
+          <!-- GM特選おすすめデッキ（配信されている場合のみ表示） -->
+          <div id="featuredDecksSection" class="hidden"
+            style="margin-top:12px; border-top:1px solid #e2e8f0; padding-top:10px;">
+            <div style="font-size:0.84rem; font-weight:bold; color:#92400e; margin-bottom:6px;">⚡ GM特選おすすめデッキで即部屋立て
+            </div>
+            <div id="featuredDecksList"></div>
+          </div>
         </div>
 
         <!-- 部屋一覧から参加 -->
@@ -1704,6 +1775,8 @@
             </div>
           </div>
           <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button id="gmToggleRefereeBtn" class="btn btn-accent btn-sm hidden" style="width:auto;"
+              onclick="gmRoomControl('TOGGLE_REFEREE')">🎥 観戦審判切替</button>
             <button class="btn btn-outline btn-sm" onclick="copyCurrentRoomDeckCode()">🔗 デッキコード取得</button>
             <button class="btn btn-outline btn-sm" onclick="leaveRoom()">ルームを退出してホームへ</button>
           </div>
@@ -1747,6 +1820,7 @@
           <strong id="gameRoomNameBadge" style="color:#93c5fd;"></strong> ｜
           <strong>第<span id="matchNum">1</span>戦 ／ 🌀 <span id="turnNum">1</span>巡目</strong> ｜
           山札: <span id="deckNum">0</span>枚 (リフル <span id="refillNum">0/10</span>)
+          <span id="turnTimerDisplay" style="color:#fde047; font-weight:bold; margin-left:6px;"></span>
         </div>
         <div class="status-right">
           <div id="turnBanner" style="font-weight:bold;color:#fbbf24;"></div>
@@ -1754,11 +1828,23 @@
         </div>
       </div>
 
+      <!-- GM専用：盤面操作＆進行管理パネル -->
+      <div id="gmInGameControlBox" class="gm-box hidden" style="margin-top:0; margin-bottom:12px;">
+        <div style="font-weight:bold; font-size:0.84rem; color:#92400e; margin-bottom:6px;">👑 GM盤面操作・審判コントロール</div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-outline btn-xs" onclick="gmRoomControl('FORCE_SKIP_TURN')">⏭️
+            現在の手番を強制スキップ</button>
+          <button type="button" class="btn btn-outline btn-xs" onclick="gmRoomControl('SHUFFLE_FIELD')">🔀
+            場の3枚をシャッフル交換</button>
+          <button type="button" class="btn btn-outline btn-xs" onclick="gmPromptSetFieldCard()">✏️ 場のカードを指定変更</button>
+        </div>
+      </div>
+
       <!-- 途中参加（観戦待機）バナー -->
       <div id="spectatorBanner" class="info-banner hidden">
         <div>
-          <strong>👀 観戦モード（全プレイヤーの手札公開中・次戦から自動参加）</strong>
-          <div style="font-size:0.84rem;">現在の試合が終了し、次の試合が始まると自動的にプレイヤーとして参加します！</div>
+          <strong>👀 観戦・審判モード（全プレイヤーの手札公開中）</strong>
+          <div style="font-size:0.84rem;">すべてのプレイヤーの手札を確認できます。</div>
         </div>
         <button class="btn btn-outline btn-sm" onclick="leaveRoom()">ホームに戻る</button>
       </div>
@@ -1873,7 +1959,6 @@
             </div>
             <div id="rmAiConfigContainer"></div>
 
-            <!-- リザルト側でもデッキ共有コード読み書き可能 -->
             <div class="sub-panel">
               <div class="sub-panel-title">🔗 カスタムデッキ共有コード</div>
               <div style="display:flex; gap:6px; margin-bottom:6px;">
@@ -1968,6 +2053,30 @@
   let currentCatalogTab = "anime";
   let catalogSearchQuery = "";
   let activeGhostEvents = [];
+  let featuredDecksList = [];
+
+  // GMコンソール用ステート
+  let gmAdminCache = {
+    users: [],
+    events: [],
+    gmMessages: [],
+    whisperLogs: [],
+    unregisteredLogs: [],
+    featuredDecks: [],
+    rooms: [],
+    metrics: {}
+  };
+  let gmCurrentTab = "inbox";
+  let gmMailFilterUnreadOnly = false;
+  let gmMailSearchQuery = "";
+  let gmUserSearchQuery = "";
+
+  // システムフラグ
+  let sysFlags = {
+    maintenanceMode: false,
+    doublePointsMode: false,
+    turnTimeLimit: 0
+  };
 
   let activeRoomId = sessionStorage.getItem("va_active_room") || "";
   let ws = null;
@@ -2058,6 +2167,34 @@
       '</div></div>';
   }
 
+  // --------- システムステータスバナー描画 ---------
+  function renderSystemStatusBar() {
+    const bar = document.getElementById("systemStatusBar");
+    const pills = [];
+    if (sysFlags.maintenanceMode) {
+      pills.push('<span class="sys-pill sys-maint">🚧 メンテナンス中（新規部屋作成停止）</span>');
+    }
+    if (sysFlags.doublePointsMode) {
+      pills.push('<span class="sys-pill sys-double">✨ 称号カウント2倍期間中！</span>');
+    }
+    if (sysFlags.turnTimeLimit > 0) {
+      pills.push('<span class="sys-pill sys-timer">⏱️ 1手番 ' + sysFlags.turnTimeLimit + '秒制限モード</span>');
+    }
+    if (pills.length === 0) {
+      bar.classList.add("hidden");
+    } else {
+      bar.classList.remove("hidden");
+      bar.innerHTML = pills.join("");
+    }
+
+    const timerDisp = document.getElementById("turnTimerDisplay");
+    if (timerDisp && state && state.phase === "PLAYING" && sysFlags.turnTimeLimit > 0) {
+      timerDisp.textContent = "⏱️ 制限" + sysFlags.turnTimeLimit + "秒";
+    } else if (timerDisp) {
+      timerDisp.textContent = "";
+    }
+  }
+
   // --------- チュートリアルモーダル ---------
   function openTutorialModal() {
     document.getElementById("tutorialModalBackdrop").classList.remove("hidden");
@@ -2112,6 +2249,40 @@
     throw new Error("無効なデッキ共有コードです（VADECK: で始まるコードを入力してください）。");
   }
 
+  async function applyDeckCodeToHome(rawCode) {
+    const parsed = await decodeDeckCode(rawCode);
+    const actors = Array.isArray(parsed.a) ? parsed.a : [];
+    const customs = Array.isArray(parsed.c) ? parsed.c : [];
+    if (actors.length < 4) {
+      alert("コード内の有効カード数が4枚未満です。");
+      return false;
+    }
+    const masterSet = new Set(allActorsMaster);
+    const validCustoms = [];
+    const validSelected = new Set();
+
+    customs.forEach(c => {
+      const s = String(c).trim();
+      if (s && !masterSet.has(s) && !validCustoms.includes(s)) validCustoms.push(s);
+    });
+    actors.forEach(a => {
+      const s = String(a).trim();
+      if (masterSet.has(s)) {
+        validSelected.add(s);
+      } else if (s) {
+        if (!validCustoms.includes(s)) validCustoms.push(s);
+        validSelected.add(s);
+      }
+    });
+
+    customActorsList = validCustoms;
+    selectedActorSet = validSelected;
+    renderCustomActorChips();
+    updateMaxActorCount();
+    renderActorChecklist();
+    return true;
+  }
+
   async function exportDeckShareCode(isRematch) {
     const combined = isRematch ? getRmCombinedActorsList() : getCombinedActorsList();
     const targetSet = isRematch ? rmSelectedActorSet : selectedActorSet;
@@ -2137,46 +2308,43 @@
     const raw = (inp.value || "").trim();
     if (!raw) return;
     try {
-      const parsed = await decodeDeckCode(raw);
-      const actors = Array.isArray(parsed.a) ? parsed.a : [];
-      const customs = Array.isArray(parsed.c) ? parsed.c : [];
-      if (actors.length < 4) {
-        alert("コード内の有効カード数が4枚未満です。");
-        return;
-      }
-      const masterSet = new Set(allActorsMaster);
-      const validCustoms = [];
-      const validSelected = new Set();
-
-      customs.forEach(c => {
-        const s = String(c).trim();
-        if (s && !masterSet.has(s) && !validCustoms.includes(s)) validCustoms.push(s);
-      });
-      actors.forEach(a => {
-        const s = String(a).trim();
-        if (masterSet.has(s)) {
-          validSelected.add(s);
-        } else if (s) {
-          if (!validCustoms.includes(s)) validCustoms.push(s);
-          validSelected.add(s);
-        }
-      });
-
       if (isRematch) {
+        const parsed = await decodeDeckCode(raw);
+        const actors = Array.isArray(parsed.a) ? parsed.a : [];
+        const customs = Array.isArray(parsed.c) ? parsed.c : [];
+        if (actors.length < 4) {
+          alert("コード内の有効カード数が4枚未満です。");
+          return;
+        }
+        const masterSet = new Set(allActorsMaster);
+        const validCustoms = [];
+        const validSelected = new Set();
+        customs.forEach(c => {
+          const s = String(c).trim();
+          if (s && !masterSet.has(s) && !validCustoms.includes(s)) validCustoms.push(s);
+        });
+        actors.forEach(a => {
+          const s = String(a).trim();
+          if (masterSet.has(s)) {
+            validSelected.add(s);
+          } else if (s) {
+            if (!validCustoms.includes(s)) validCustoms.push(s);
+            validSelected.add(s);
+          }
+        });
         rmCustomActorsList = validCustoms;
         rmSelectedActorSet = validSelected;
         renderRmCustomActorChips();
         updateRmMaxActorCount();
         renderRmActorChecklist();
+        alert("デッキを読み込みました！（合計 " + validSelected.size + "枚）");
       } else {
-        customActorsList = validCustoms;
-        selectedActorSet = validSelected;
-        renderCustomActorChips();
-        updateMaxActorCount();
-        renderActorChecklist();
+        const ok = await applyDeckCodeToHome(raw);
+        if (ok) {
+          alert("デッキを読み込みました！（合計 " + selectedActorSet.size + "枚）");
+        }
       }
       inp.value = "";
-      alert("デッキを読み込みました！（合計 " + validSelected.size + "枚 / うち一時カード " + validCustoms.length + "枚）");
     } catch (err) {
       alert(err.message || "コードの読み込みに失敗しました。");
     }
@@ -2192,6 +2360,51 @@
       alert("この部屋のデッキ共有コード（" + actors.length + "枚）をコピーしました！");
     } catch (e) {
       prompt("以下のコードをコピーして共有してください：", code);
+    }
+  }
+
+  // --------- GM特選おすすめデッキ表示＆ワンクリック部屋作成 ---------
+  function renderFeaturedDecks() {
+    const sec = document.getElementById("featuredDecksSection");
+    const listEl = document.getElementById("featuredDecksList");
+    if (!featuredDecksList || featuredDecksList.length === 0) {
+      sec.classList.add("hidden");
+      return;
+    }
+    sec.classList.remove("hidden");
+    listEl.innerHTML = featuredDecksList.map(d =>
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 9px;border:1px solid #fcd34d;background:#fffbeb;border-radius:6px;margin-bottom:6px;">' +
+      '<div style="min-width:0;flex:1;">' +
+      '<div style="font-weight:bold;font-size:0.84rem;color:#92400e;">⚡ ' + escapeHtml(d.title) + '</div>' +
+      (d.description ? '<div style="font-size:0.74rem;color:#78350f;">' + escapeHtml(d.description) + '</div>' : '') +
+      '</div>' +
+      '<button type="button" class="btn btn-accent btn-xs" style="width:auto;" data-deckid="' + escapeHtml(d.deck_id) + '" onclick="createRoomFromFeaturedDeck(this.dataset.deckid)">このデッキで作成</button>' +
+      '</div>'
+    ).join("");
+  }
+
+  async function createRoomFromFeaturedDeck(deckId) {
+    const d = featuredDecksList.find(x => x.deck_id === deckId);
+    if (!d) return;
+    try {
+      const parsed = await decodeDeckCode(d.deck_code);
+      const actors = Array.isArray(parsed.a) ? parsed.a : [];
+      const customs = Array.isArray(parsed.c) ? parsed.c : [];
+      if (actors.length < 4) {
+        alert("特選デッキのカード数が不足しています。");
+        return;
+      }
+      const myHostedRoom = latestRoomsList.find(r => r.hostId === clientId);
+      if (myHostedRoom && !isGM) {
+        alert("すでに部屋を作成済みです。");
+        return;
+      }
+      const pName = getCurrentPlayerName();
+      localStorage.setItem("va_player_name", pName);
+      document.getElementById("roomNameInput").value = d.title;
+      createRoomWithActors(actors, customs);
+    } catch (e) {
+      alert("特選デッキの展開に失敗しました。");
     }
   }
 
@@ -2223,7 +2436,7 @@
     const ev = activeGhostEvents.find(x => x.event_id === eventId);
     if (!ev) return;
     const myHostedRoom = latestRoomsList.find(r => r.hostId === clientId);
-    if (myHostedRoom) {
+    if (myHostedRoom && !isGM) {
       alert("すでに部屋を作成済みです。先に既存の部屋を退出してください。");
       return;
     }
@@ -2258,7 +2471,7 @@
 
   function startSelfGhostPractice() {
     const myHostedRoom = latestRoomsList.find(r => r.hostId === clientId);
-    if (myHostedRoom) {
+    if (myHostedRoom && !isGM) {
       alert("すでに部屋を作成済みです。先に既存の部屋を退出してください。");
       return;
     }
@@ -2422,6 +2635,7 @@
       '<div style="min-width:0; flex:1;">' +
       '<div style="font-size:1.05rem; font-weight:bold; word-break:break-word;">' + escapeHtml(prof.name) + ' <span style="font-size:0.78rem;color:var(--muted);">' + shortId + '</span></div>' +
       '<div style="margin-top:4px;">' + eqBadge + '</div>' +
+      '<div style="font-size:0.72rem;color:var(--muted);margin-top:3px;">ログイン: ' + (prof.loginCount || 0) + '回 ／ 最終イン: ' + escapeHtml(prof.lastLoginAt || "-") + '</div>' +
       '</div></div>';
 
     if (isSelf) {
@@ -2473,8 +2687,10 @@
     }
 
     if (isGM) {
+      const muteLabel = prof.isMuted ? "🔊 ミュート解除" : "🔇 チャットミュート";
+      const banLabel = prof.isBanned ? "✅ アクセス制限解除" : "🚫 アクセス制限(BAN)";
       html += '<div class="gm-box">' +
-        '<div style="font-weight:bold;font-size:0.86rem;color:#92400e;margin-bottom:6px;">👑 GM権限：大会実績称号を授与する</div>' +
+        '<div style="font-weight:bold;font-size:0.86rem;color:#92400e;margin-bottom:6px;">👑 GM権限：称号授与＆モデレーション</div>' +
         '<div class="inline-add-row" style="margin-bottom:6px;">' +
         '<input type="text" id="gmGrantTitleLabel" placeholder="例: 2026年大会 優勝 / 準優勝" maxlength="24" />' +
         '<select id="gmGrantTitleColor" style="width:auto;">' +
@@ -2486,11 +2702,19 @@
         '</select>' +
         '<button type="button" class="btn btn-accent btn-xs" style="width:auto;" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmGrantTitle(this.dataset.uid)">授与</button>' +
         '</div>' +
-        '<div style="display:flex;gap:4px;flex-wrap:wrap;">' +
+        '<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">' +
         '<button type="button" class="btn btn-outline btn-xs" data-preset="2026年大会 優勝" onclick="setGmPresetTitle(this.dataset.preset)">2026年大会 優勝</button>' +
         '<button type="button" class="btn btn-outline btn-xs" data-preset="2026年大会 準優勝" onclick="setGmPresetTitle(this.dataset.preset)">2026年大会 準優勝</button>' +
         '<button type="button" class="btn btn-outline btn-xs" data-preset="2025年大会 優勝" onclick="setGmPresetTitle(this.dataset.preset)">2025年大会 優勝</button>' +
-        '</div></div>';
+        '</div>' +
+        (!isSelf
+          ? '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+          '<button type="button" class="btn btn-outline btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmTogglePenalty(this.dataset.uid, \'mute\')">' + muteLabel + '</button>' +
+          '<button type="button" class="btn btn-danger btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmTogglePenalty(this.dataset.uid, \'ban\')">' + banLabel + '</button>' +
+          '<button type="button" class="btn btn-outline btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmKickUser(this.dataset.uid)">🚪 部屋から強制キック</button>' +
+          '</div>'
+          : '') +
+        '</div>';
     }
 
     bodyEl.innerHTML = html;
@@ -2551,7 +2775,25 @@
     });
   }
 
-  // --------- GM管理コンソール（期間限定ゴーストイベント＆@GM受信箱） ---------
+  function gmTogglePenalty(targetClientId, penaltyType) {
+    sendSafe({
+      action: "GM_TOGGLE_USER_PENALTY",
+      targetClientId,
+      penaltyType
+    });
+    setTimeout(() => sendSafe({ action: "GET_USER_PROFILE", targetClientId }), 200);
+  }
+
+  function gmKickUser(targetClientId) {
+    if (!confirm("このユーザーを現在の部屋から強制退室させますか？")) return;
+    sendSafe({
+      action: "GM_KICK_USER",
+      targetClientId
+    });
+    closeProfileModal();
+  }
+
+  // --------- GM総合管理コンソール（6タブ切り替え：受信メール・全ユーザー履歴・内緒監視・未登録作品・イベント＆特選デッキ・運営＆稼働） ---------
   function openGmAdminModal() {
     if (!isGM) return;
     document.getElementById("gmAdminModalBackdrop").classList.remove("hidden");
@@ -2562,74 +2804,385 @@
     document.getElementById("gmAdminModalBackdrop").classList.add("hidden");
   }
 
-  function renderGmAdminConsole(users, events, gmMessages) {
+  function setGmTab(tabKey) {
+    gmCurrentTab = tabKey;
+    renderGmAdminConsole();
+  }
+
+  function gmRoomControl(command, extra = {}) {
+    if (!isGM) return;
+    sendSafe({
+      action: "GM_ROOM_CONTROL",
+      command,
+      ...extra
+    });
+  }
+
+  function gmPromptSetFieldCard() {
+    if (!state || !state.field || state.field.length === 0) return;
+    const idxStr = prompt("変更する場のカード番号（1〜" + state.field.length + "）を入力してください：", "1");
+    if (!idxStr) return;
+    const fIdx = parseInt(idxStr) - 1;
+    if (isNaN(fIdx) || fIdx < 0 || fIdx >= state.field.length) {
+      alert("番号が範囲外です。");
+      return;
+    }
+    const actorName = prompt("新しい声優カード名を入力してください（例: 花澤香菜）：", state.field[fIdx]);
+    if (!actorName || !actorName.trim()) return;
+    gmRoomControl("SET_FIELD_CARD", { fieldIdx: fIdx, actorName: actorName.trim() });
+  }
+
+  function renderGmAdminConsole() {
     const bodyEl = document.getElementById("gmAdminModalBody");
-    const userOpts = (users || []).map(u => {
-      const shortId = u.client_id ? "#" + u.client_id.slice(-4) : "";
-      return '<option value="' + escapeHtml(u.client_id) + '" data-name="' + escapeHtml(u.name) + '">' + escapeHtml(u.name) + ' ' + shortId + '（学習: ' + u.total_turns + 'T / ' + u.matches + '戦）</option>';
+    const msgs = gmAdminCache.gmMessages || [];
+    const unreadCount = msgs.filter(m => !m.is_read).length;
+    const users = gmAdminCache.users || [];
+    const whispers = gmAdminCache.whisperLogs || [];
+    const unregs = gmAdminCache.unregisteredLogs || [];
+    const events = gmAdminCache.events || [];
+    const decks = gmAdminCache.featuredDecks || [];
+    const rList = gmAdminCache.rooms || [];
+    const metrics = gmAdminCache.metrics || {};
+
+    const tabs = [
+      { key: "inbox", label: "📩 受信箱(" + unreadCount + "/" + msgs.length + ")" },
+      { key: "users", label: "👥 全ログイン履歴(" + users.length + ")" },
+      { key: "whispers", label: "🔒 内緒監視(" + whispers.length + ")" },
+      { key: "unreg", label: "📝 未登録作品(" + unregs.length + ")" },
+      { key: "events", label: "🔥 イベント・特選" },
+      { key: "ops", label: "⚙️ 部屋・稼働・移行" }
+    ];
+
+    const tabsHtml = tabs.map(t => {
+      const cls = gmCurrentTab === t.key ? "catalog-tab-btn active" : "catalog-tab-btn";
+      return '<button type="button" class="' + cls + '" data-g腹部="' + t.key + '" onclick="setGmTab(this.dataset.g腹部)">' + t.label + '</button>';
     }).join("");
 
-    const defaultExp = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString().slice(0, 16);
+    let contentHtml = "";
 
-    const evListHtml = (events && events.length > 0)
-      ? events.map(ev =>
-        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px;border:1px solid #cbd5e1;border-radius:6px;margin-bottom:6px;background:#f8fafc;">' +
-        '<div style="font-size:0.8rem;min-width:0;flex:1;">' +
-        '<strong>🔥 ' + escapeHtml(ev.title) + '</strong><br>' +
-        'ボス: ' + escapeHtml(ev.boss_name) + ' ／ 報酬: ' + escapeHtml(ev.reward_title) + ' ／ 期限: ' + escapeHtml(ev.expires_at) +
+    // 1. 受信メールボックス（未読絞り込み・キーワード検索・既読切替・削除）
+    if (gmCurrentTab === "inbox") {
+      const q = gmMailSearchQuery.trim().toLowerCase();
+      const filteredMsgs = msgs.filter(m => {
+        if (gmMailFilterUnreadOnly && m.is_read) return false;
+        if (!q) return true;
+        return (m.sender_name || "").toLowerCase().includes(q) || (m.body || "").toLowerCase().includes(q);
+      });
+
+      const mailRows = filteredMsgs.length > 0
+        ? filteredMsgs.map(m => {
+          const unreadCls = m.is_read ? "" : "unread-mail";
+          const statusBadge = m.is_read
+            ? '<span class="status-tag">既読</span>'
+            : '<span class="title-badge title-gold">未読</span>';
+          return '<div class="catalog-item ' + unreadCls + '">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
+            '<div>' + statusBadge + ' <strong style="cursor:pointer;text-decoration:underline;" data-uid="' + escapeHtml(m.sender_id) + '" onclick="closeGmAdminModal();openUserProfileModal(this.dataset.uid);">' + escapeHtml(m.sender_name) + '</strong> <span style="font-size:0.72rem;color:var(--muted);">(' + escapeHtml(m.created_at) + ')</span></div>' +
+            '<div style="display:flex;gap:4px;">' +
+            '<button type="button" class="btn btn-outline btn-xs" data-mid="' + escapeHtml(m.msg_id) + '" data-nextread="' + (!m.is_read) + '" onclick="gmToggleMailRead(this.dataset.mid, this.dataset.nextread)">' + (m.is_read ? "未読に戻す" : "既読にする") + '</button>' +
+            '<button type="button" class="btn btn-danger btn-xs" data-mid="' + escapeHtml(m.msg_id) + '" onclick="gmDeleteMail(this.dataset.mid)">削除</button>' +
+            '</div></div>' +
+            '<div style="margin-top:5px;font-size:0.84rem;word-break:break-word;">' + escapeHtml(m.body) + '</div>' +
+            '</div>';
+        }).join("")
+        : '<div style="padding:14px;text-align:center;color:var(--muted);font-size:0.82rem;">該当するメッセージはありません</div>';
+
+      contentHtml =
+        '<div class="replay-section-box" style="margin-bottom:0;">' +
+        '<div class="replay-sub-title">📩 @GM メールボックス</div>' +
+        '<div class="inline-add-row" style="margin-bottom:6px;">' +
+        '<input type="text" value="' + escapeHtml(gmMailSearchQuery) + '" placeholder="送信者名・本文で絞り込み..." oninput="gmMailSearchQuery=this.value;renderGmAdminConsole();" />' +
+        '<button type="button" class="btn btn-outline btn-xs" onclick="gmMailFilterUnreadOnly=!gmMailFilterUnreadOnly;renderGmAdminConsole();">' + (gmMailFilterUnreadOnly ? "全件表示" : "未読のみ") + '</button>' +
+        '<button type="button" class="btn btn-outline btn-xs" onclick="gmMarkAllMailsRead()">すべて既読</button>' +
         '</div>' +
-        '<button type="button" class="btn btn-danger btn-xs" data-evid="' + escapeHtml(ev.event_id) + '" onclick="gmDeleteGhostEvent(this.dataset.evid)">終了</button>' +
-        '</div>'
-      ).join("")
-      : '<div style="font-size:0.8rem;color:var(--muted);">現在公開中のイベントはありません</div>';
+        '<div class="catalog-list">' + mailRows + '</div>' +
+        '</div>';
+    }
 
-    const msgListHtml = (gmMessages && gmMessages.length > 0)
-      ? gmMessages.map(m =>
-        '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:8px;border:1px solid #e2e8f0;border-radius:6px;margin-bottom:6px;background:#fff;">' +
-        '<div style="font-size:0.8rem;min-width:0;flex:1;word-break:break-word;">' +
-        '<strong>📩 ' + escapeHtml(m.sender_name) + '</strong> <span style="color:var(--muted);font-size:0.72rem;">(' + escapeHtml(m.created_at) + ')</span><br>' +
-        escapeHtml(m.body) +
+    // 2. 今までにログインしたことのある全ユーザー履歴（インした時間・回数・称号一覧・プロフィール）
+    else if (gmCurrentTab === "users") {
+      const uq = gmUserSearchQuery.trim().toLowerCase();
+      const filteredUsers = uq
+        ? users.filter(u =>
+          (u.name || "").toLowerCase().includes(uq) ||
+          (u.client_id || "").toLowerCase().includes(uq) ||
+          (u.equipped_title || "").toLowerCase().includes(uq) ||
+          (u.titles || []).some(t => (t.label || "").toLowerCase().includes(uq))
+        )
+        : users;
+
+      const uRows = filteredUsers.map(u => {
+        const shortId = u.client_id ? "#" + u.client_id.slice(-4) : "";
+        const eqBadge = u.equipped_title ? renderTitleBadge(u.equipped_title, u.equipped_color || "gold") : '<span style="font-size:0.72rem;color:var(--muted);">称号なし</span>';
+        const allTitlesStr = (u.titles || []).map(t => t.label).join(" / ") || "なし";
+        const penBadges = [
+          u.is_muted ? '<span class="title-badge title-red">🔇ミュート中</span>' : "",
+          u.is_banned ? '<span class="title-badge title-red">🚫BAN中</span>' : ""
+        ].join("");
+
+        return '<div class="catalog-item">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
+          '<div><strong>' + escapeHtml(u.name) + '</strong> <span style="font-size:0.72rem;color:var(--muted);">' + shortId + '</span> ' + eqBadge + ' ' + penBadges + '</div>' +
+          '<button type="button" class="btn btn-primary btn-xs" style="width:auto;" data-uid="' + escapeHtml(u.client_id) + '" onclick="closeGmAdminModal();openUserProfileModal(this.dataset.uid);">プロフィール・称号管理</button>' +
+          '</div>' +
+          '<div style="font-size:0.74rem;color:#334155;margin-top:4px;">' +
+          'ログイン回数: <strong>' + (u.login_count || 0) + '回</strong> ／ ' +
+          '最終イン: <strong>' + escapeHtml(u.last_login_at || "-") + '</strong> ／ ' +
+          '初回イン: ' + escapeHtml(u.first_login_at || "-") +
+          '</div>' +
+          '<div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">' +
+          '対人戦績: ' + (u.matches || 0) + '戦 ' + (u.wins || 0) + '勝 ／ 所持称号(' + (u.titles || []).length + '): ' + escapeHtml(allTitlesStr) +
+          '</div>' +
+          '</div>';
+      }).join("");
+
+      contentHtml =
+        '<div class="replay-section-box" style="margin-bottom:0;">' +
+        '<div class="replay-sub-title">👥 全ログインユーザー履歴（累計 ' + users.length + '名）</div>' +
+        '<input type="text" value="' + escapeHtml(gmUserSearchQuery) + '" placeholder="名前・ID・称号名で検索..." oninput="gmUserSearchQuery=this.value;renderGmAdminConsole();" style="padding:6px 8px;font-size:0.82rem;margin-bottom:6px;" />' +
+        '<div class="catalog-list">' + (uRows || '<div style="padding:10px;text-align:center;color:var(--muted);">該当ユーザーなし</div>') + '</div>' +
+        '</div>';
+    }
+
+    // 3. 内緒モード（個人チャット）監査ログ
+    else if (gmCurrentTab === "whispers") {
+      const wRows = whispers.length > 0
+        ? whispers.map(w =>
+          '<div class="catalog-item unread-mail">' +
+          '<div style="font-size:0.74rem;color:#701a75;font-weight:bold;">' +
+          '[' + escapeHtml(w.time) + '] ' + escapeHtml(w.channel) + '：' + escapeHtml(w.senderName) + ' → ' + escapeHtml(w.toName) +
+          '</div>' +
+          '<div style="font-size:0.84rem;margin-top:3px;word-break:break-word;">' +
+          (w.text ? escapeHtml(w.text) : '') +
+          (w.imageCount > 0 ? ' [📷 画像' + w.imageCount + '枚]' : '') +
+          '</div></div>'
+        ).join("")
+        : '<div style="padding:14px;text-align:center;color:var(--muted);font-size:0.82rem;">内緒チャット履歴はまだありません</div>';
+
+      contentHtml =
+        '<div class="replay-section-box" style="margin-bottom:0;">' +
+        '<div class="replay-sub-title">🔒 内緒モード監査ログ（直近 ' + whispers.length + '件）</div>' +
+        '<div class="catalog-list">' + wRows + '</div>' +
+        '</div>';
+    }
+
+    // 4. 未登録作品（強制出し・宣言）自動収集ログ
+    else if (gmCurrentTab === "unreg") {
+      const rRows = unregs.length > 0
+        ? unregs.map(u =>
+          '<div class="catalog-item">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">' +
+          '<div style="font-size:0.82rem;"><strong>' + escapeHtml(u.actor1) + '</strong> × <strong>' + escapeHtml(u.actor2) + '</strong> → 🎬 <strong>『' + escapeHtml(u.anime_name) + '』</strong></div>' +
+          '<button type="button" class="btn btn-outline btn-xs" data-lid="' + escapeHtml(u.log_id) + '" onclick="gmDeleteUnreg(this.dataset.lid)">削除</button>' +
+          '</div>' +
+          '<div style="font-size:0.72rem;color:var(--muted);margin-top:2px;">宣言者: ' + escapeHtml(u.declared_by) + ' ／ ' + escapeHtml(u.created_at) + '</div>' +
+          '</div>'
+        ).join("")
+        : '<div style="padding:14px;text-align:center;color:var(--muted);font-size:0.82rem;">未登録作品の宣言ログはありません</div>';
+
+      contentHtml =
+        '<div class="replay-section-box" style="margin-bottom:0;">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">' +
+        '<span class="replay-sub-title" style="margin-bottom:0;">📝 未登録作品・強制出し収集ログ</span>' +
+        (unregs.length > 0 ? '<button type="button" class="btn btn-danger btn-xs" onclick="gmDeleteUnreg(\'ALL\')">全消去</button>' : '') +
         '</div>' +
-        '<button type="button" class="btn btn-outline btn-xs" data-mid="' + escapeHtml(m.msg_id) + '" onclick="gmDeleteMessage(this.dataset.mid)">削除</button>' +
-        '</div>'
-      ).join("")
-      : '<div style="font-size:0.8rem;color:var(--muted);">@GM 宛てのメッセージはまだありません</div>';
+        '<div class="catalog-list">' + rRows + '</div>' +
+        '</div>';
+    }
 
-    bodyEl.innerHTML =
-      '<div class="replay-section-box">' +
-      '<div class="replay-sub-title">📩 @GM 宛て受信メッセージ（' + (gmMessages || []).length + '件）</div>' +
-      '<div style="max-height:170px;overflow-y:auto;">' + msgListHtml + '</div>' +
-      '</div>' +
-      '<div class="replay-section-box">' +
-      '<div class="replay-sub-title">🔥 期間限定イベント「〇〇（再現プレイヤー）を倒そう！」を作成・公開</div>' +
-      '<div class="form-row">' +
-      '<label>モデルにするプレイヤー（蓄積履歴からゴースト生成）</label>' +
-      '<select id="gmEvTargetSelect" onchange="onGmEvTargetChange()">' + userOpts + '</select>' +
-      '</div>' +
-      '<div class="form-row">' +
-      '<label>イベントタイトル</label>' +
-      '<input type="text" id="gmEvTitleInput" placeholder="例: 【期間限定】大会王者・〇〇(再現AI)を倒そう！" />' +
-      '</div>' +
-      '<div class="grid-2">' +
-      '<div class="form-row">' +
-      '<label>対戦時のボス表示名</label>' +
-      '<input type="text" id="gmEvBossNameInput" placeholder="例: 👻 〇〇(再現AI)" />' +
-      '</div>' +
-      '<div class="form-row">' +
-      '<label>撃破報酬称号</label>' +
-      '<input type="text" id="gmEvRewardInput" placeholder="例: 〇〇(再現AI) 撃破" />' +
-      '</div></div>' +
-      '<div class="form-row">' +
-      '<label>公開終了日時</label>' +
-      '<input type="datetime-local" id="gmEvExpiresInput" value="' + defaultExp + '" />' +
-      '</div>' +
-      '<button type="button" class="btn btn-primary btn-sm" onclick="gmSaveGhostEvent()">🚀 イベントを公開する</button>' +
-      '</div>' +
-      '<div class="replay-section-box" style="margin-bottom:0;">' +
-      '<div class="replay-sub-title">📋 現在開催中のイベント一覧</div>' +
-      evListHtml +
-      '</div>';
-    onGmEvTargetChange();
+    // 5. 期間限定ゴーストイベント＆GM特選おすすめデッキ配信
+    else if (gmCurrentTab === "events") {
+      const userOpts = users.map(u => {
+        const shortId = u.client_id ? "#" + u.client_id.slice(-4) : "";
+        return '<option value="' + escapeHtml(u.client_id) + '" data-name="' + escapeHtml(u.name) + '">' + escapeHtml(u.name) + ' ' + shortId + '（' + u.total_turns + 'T / ' + u.matches + '戦）</option>';
+      }).join("");
+      const defaultExp = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString().slice(0, 16);
+
+      const evListHtml = events.length > 0
+        ? events.map(ev =>
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px;border:1px solid #cbd5e1;border-radius:6px;margin-bottom:6px;background:#fff;">' +
+          '<div style="font-size:0.78rem;min-width:0;flex:1;"><strong>🔥 ' + escapeHtml(ev.title) + '</strong><br>ボス: ' + escapeHtml(ev.boss_name) + ' ／ 報酬: ' + escapeHtml(ev.reward_title) + ' ／ 期限: ' + escapeHtml(ev.expires_at) + '</div>' +
+          '<button type="button" class="btn btn-danger btn-xs" data-evid="' + escapeHtml(ev.event_id) + '" onclick="gmDeleteGhostEvent(this.dataset.evid)">終了</button>' +
+          '</div>'
+        ).join("")
+        : '<div style="font-size:0.78rem;color:var(--muted);">開催中のイベントはありません</div>';
+
+      const deckListHtml = decks.length > 0
+        ? decks.map(d =>
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px;border:1px solid #cbd5e1;border-radius:6px;margin-bottom:6px;background:#fff;">' +
+          '<div style="font-size:0.78rem;min-width:0;flex:1;"><strong>⚡ ' + escapeHtml(d.title) + '</strong> (' + escapeHtml(d.created_at) + ')<br><span style="color:var(--muted);">' + escapeHtml(d.description || "") + '</span></div>' +
+          '<button type="button" class="btn btn-danger btn-xs" data-did="' + escapeHtml(d.deck_id) + '" onclick="gmDeleteFeaturedDeck(this.dataset.did)">削除</button>' +
+          '</div>'
+        ).join("")
+        : '<div style="font-size:0.78rem;color:var(--muted);">配信中の特選デッキはありません</div>';
+
+      contentHtml =
+        '<div class="replay-section-box">' +
+        '<div class="replay-sub-title">🔥 期間限定イベント作成・公開</div>' +
+        '<div class="form-row"><label>モデルにするプレイヤー</label><select id="gmEvTargetSelect" onchange="onGmEvTargetChange()">' + userOpts + '</select></div>' +
+        '<div class="form-row"><label>イベントタイトル</label><input type="text" id="gmEvTitleInput" /></div>' +
+        '<div class="grid-2">' +
+        '<div class="form-row"><label>ボス表示名</label><input type="text" id="gmEvBossNameInput" /></div>' +
+        '<div class="form-row"><label>撃破報酬称号</label><input type="text" id="gmEvRewardInput" /></div>' +
+        '</div>' +
+        '<div class="form-row"><label>公開終了日時</label><input type="datetime-local" id="gmEvExpiresInput" value="' + defaultExp + '" /></div>' +
+        '<button type="button" class="btn btn-primary btn-sm" onclick="gmSaveGhostEvent()">🚀 イベントを公開する</button>' +
+        '<div style="margin-top:8px;">' + evListHtml + '</div>' +
+        '</div>' +
+        '<div class="replay-section-box" style="margin-bottom:0;">' +
+        '<div class="replay-sub-title">⚡ GM特選おすすめデッキ配信</div>' +
+        '<div class="form-row"><label>デッキ名</label><input type="text" id="gmDeckTitleInput" placeholder="例: 今週のお題：夏アニメ縛りデッキ" /></div>' +
+        '<div class="form-row"><label>説明（任意）</label><input type="text" id="gmDeckDescInput" placeholder="例: 2026年夏アニメ出演声優を中心に構成" /></div>' +
+        '<div class="form-row"><label>デッキ共有コード（VADECK:...）</label><input type="text" id="gmDeckCodeInput" placeholder="VADECK:... を貼り付け" /></div>' +
+        '<button type="button" class="btn btn-accent btn-sm" onclick="gmAddFeaturedDeck()">📤 特選デッキを配信する</button>' +
+        '<div style="margin-top:8px;">' + deckListHtml + '</div>' +
+        '</div>';
+    }
+
+    // 6. 運営アナウンス・部屋強制解散・サーバー稼働・戦績データ移行
+    else if (gmCurrentTab === "ops") {
+      const roomsHtml = rList.length > 0
+        ? rList.map(r =>
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px;border:1px solid #cbd5e1;border-radius:6px;margin-bottom:6px;background:#fff;">' +
+          '<div style="font-size:0.78rem;min-width:0;flex:1;"><strong>🏠 ' + escapeHtml(r.roomName) + '</strong> (ホスト: ' + escapeHtml(r.hostName) + ' / 人間' + r.humanCount + '人)</div>' +
+          '<button type="button" class="btn btn-danger btn-xs" data-rid="' + escapeHtml(r.roomId) + '" onclick="gmDissolveRoom(this.dataset.rid)">強制解散</button>' +
+          '</div>'
+        ).join("")
+        : '<div style="font-size:0.78rem;color:var(--muted);">現在アクティブな部屋はありません</div>';
+
+      const userSelectOpts = users.map(u => {
+        const sid = u.client_id ? "#" + u.client_id.slice(-4) : "";
+        return '<option value="' + escapeHtml(u.client_id) + '">' + escapeHtml(u.name) + ' ' + sid + ' (' + u.matches + '戦/' + u.wins + '勝)</option>';
+      }).join("");
+
+      contentHtml =
+        '<div class="replay-section-box">' +
+        '<div class="replay-sub-title">📊 サーバー稼働モニター＆全体ルール設定</div>' +
+        '<div style="font-size:0.78rem;color:#334155;margin-bottom:8px;">' +
+        'DB: <strong>' + escapeHtml(metrics.dbMode || "-") + '</strong> ／ ' +
+        '稼働: <strong>' + escapeHtml(metrics.uptime || "-") + '</strong> ／ ' +
+        '接続: <strong>' + (metrics.onlineCount || 0) + '人</strong> ／ ' +
+        '部屋: <strong>' + (metrics.roomCount || 0) + '部屋</strong>' +
+        (metrics.memoryMb ? ' ／ メモリ: <strong>' + metrics.memoryMb + 'MB</strong>' : '') +
+        '</div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">' +
+        '<button type="button" class="btn btn-outline btn-xs" onclick="gmToggleSysFlag(\'maintenanceMode\')">' + (sysFlags.maintenanceMode ? "🚧 メンテ解除" : "🚧 メンテON") + '</button>' +
+        '<button type="button" class="btn btn-outline btn-xs" onclick="gmToggleSysFlag(\'doublePointsMode\')">' + (sysFlags.doublePointsMode ? "✨ 2倍期間OFF" : "✨ 2倍期間ON") + '</button>' +
+        '<select id="gmTurnLimitSelect" style="width:auto;padding:3px 6px;font-size:0.76rem;" onchange="gmSetTurnLimit(this.value)">' +
+        '<option value="0" ' + (sysFlags.turnTimeLimit === 0 ? "selected" : "") + '>手番制限: なし</option>' +
+        '<option value="15" ' + (sysFlags.turnTimeLimit === 15 ? "selected" : "") + '>手番制限: 15秒</option>' +
+        '<option value="30" ' + (sysFlags.turnTimeLimit === 30 ? "selected" : "") + '>手番制限: 30秒</option>' +
+        '</select>' +
+        '</div>' +
+        '<div class="inline-add-row">' +
+        '<input type="text" id="gmAnnounceInput" placeholder="全ユーザーへ一斉アナウンスを送信..." />' +
+        '<button type="button" class="btn btn-primary btn-xs" style="width:auto;" onclick="gmSendAnnouncement()">📢 送信</button>' +
+        '</div>' +
+        '</div>' +
+        '<div class="replay-section-box">' +
+        '<div class="replay-sub-title">🏠 アクティブ部屋の強制解散</div>' +
+        roomsHtml +
+        '</div>' +
+        '<div class="replay-section-box" style="margin-bottom:0;">' +
+        '<div class="replay-sub-title">🔄 ユーザー戦績・称号データ統合（ID引き継ぎ救済）</div>' +
+        '<div class="form-row"><label>移行元（旧データ）</label><select id="gmMigFromSelect">' + userSelectOpts + '</select></div>' +
+        '<div class="form-row"><label>移行先（現在のアカウント）</label><select id="gmMigToSelect">' + userSelectOpts + '</select></div>' +
+        '<button type="button" class="btn btn-accent btn-sm" onclick="gmExecuteMigration()">⚡ 戦績・称号を統合する</button>' +
+        '</div>';
+    }
+
+    bodyEl.innerHTML = '<div class="catalog-tabs">' + tabsHtml + '</div>' + contentHtml;
+
+    if (gmCurrentTab === "events") {
+      onGmEvTargetChange();
+    }
+  }
+
+  function gmToggleMailRead(msgId, nextReadStr) {
+    const nextRead = nextReadStr === "true";
+    sendSafe({ action: "GM_MARK_MSG_READ", msgId, isRead: nextRead });
+    gmAdminCache.gmMessages.forEach(m => {
+      if (m.msg_id === msgId) m.is_read = nextRead;
+    });
+    renderGmAdminConsole();
+  }
+
+  function gmMarkAllMailsRead() {
+    sendSafe({ action: "GM_MARK_MSG_READ", msgId: "ALL", isRead: true });
+    gmAdminCache.gmMessages.forEach(m => { m.is_read = true; });
+    renderGmAdminConsole();
+  }
+
+  function gmDeleteMail(msgId) {
+    sendSafe({ action: "GM_DELETE_MESSAGE", msgId });
+    gmAdminCache.gmMessages = gmAdminCache.gmMessages.filter(m => m.msg_id !== msgId);
+    renderGmAdminConsole();
+  }
+
+  function gmDeleteUnreg(logId) {
+    sendSafe({ action: "GM_DELETE_UNREGISTERED_LOG", logId });
+    if (logId === "ALL") {
+      gmAdminCache.unregisteredLogs = [];
+    } else {
+      gmAdminCache.unregisteredLogs = gmAdminCache.unregisteredLogs.filter(x => x.log_id !== logId);
+    }
+    renderGmAdminConsole();
+  }
+
+  function gmAddFeaturedDeck() {
+    const title = document.getElementById("gmDeckTitleInput").value.trim();
+    const description = document.getElementById("gmDeckDescInput").value.trim();
+    const deckCode = document.getElementById("gmDeckCodeInput").value.trim();
+    if (!title || !deckCode) {
+      alert("デッキ名と共有コードを入力してください。");
+      return;
+    }
+    sendSafe({ action: "GM_ADD_FEATURED_DECK", title, description, deckCode });
+    document.getElementById("gmDeckTitleInput").value = "";
+    document.getElementById("gmDeckDescInput").value = "";
+    document.getElementById("gmDeckCodeInput").value = "";
+    setTimeout(() => sendSafe({ action: "GM_GET_ADMIN_DATA" }), 250);
+  }
+
+  function gmDeleteFeaturedDeck(deckId) {
+    sendSafe({ action: "GM_DELETE_FEATURED_DECK", deckId });
+    setTimeout(() => sendSafe({ action: "GM_GET_ADMIN_DATA" }), 250);
+  }
+
+  function gmToggleSysFlag(flagName) {
+    const nextVal = !sysFlags[flagName];
+    sendSafe({ action: "GM_UPDATE_SYSTEM_FLAGS", [flagName]: nextVal });
+    setTimeout(() => sendSafe({ action: "GM_GET_ADMIN_DATA" }), 200);
+  }
+
+  function gmSetTurnLimit(secVal) {
+    sendSafe({ action: "GM_UPDATE_SYSTEM_FLAGS", turnTimeLimit: parseInt(secVal) || 0 });
+    setTimeout(() => sendSafe({ action: "GM_GET_ADMIN_DATA" }), 200);
+  }
+
+  function gmSendAnnouncement() {
+    const inp = document.getElementById("gmAnnounceInput");
+    const text = (inp.value || "").trim();
+    if (!text) return;
+    sendSafe({ action: "GM_ANNOUNCEMENT", text });
+    inp.value = "";
+  }
+
+  function gmDissolveRoom(roomId) {
+    if (!confirm("このルームを強制解散しますか？")) return;
+    sendSafe({ action: "GM_DISSOLVE_ROOM", roomId });
+    setTimeout(() => sendSafe({ action: "GM_GET_ADMIN_DATA" }), 250);
+  }
+
+  function gmExecuteMigration() {
+    const fromClientId = document.getElementById("gmMigFromSelect").value;
+    const toClientId = document.getElementById("gmMigToSelect").value;
+    if (fromClientId === toClientId) {
+      alert("移行元と移行先に同じユーザーが選ばれています。");
+      return;
+    }
+    if (!confirm("移行元の戦績・称号を移行先に合算します。よろしいですか？")) return;
+    sendSafe({ action: "GM_MIGRATE_USER_DATA", fromClientId, toClientId });
   }
 
   function onGmEvTargetChange() {
@@ -2637,9 +3190,12 @@
     if (!sel || sel.selectedIndex < 0) return;
     const opt = sel.options[sel.selectedIndex];
     const name = opt.dataset.name || "プレイヤー";
-    document.getElementById("gmEvTitleInput").value = "【期間限定】" + name + "（再現プレイヤー）を倒そう！";
-    document.getElementById("gmEvBossNameInput").value = "👻 " + name + "(再現AI)";
-    document.getElementById("gmEvRewardInput").value = name + "(再現AI) 撃破";
+    const tInp = document.getElementById("gmEvTitleInput");
+    const bInp = document.getElementById("gmEvBossNameInput");
+    const rInp = document.getElementById("gmEvRewardInput");
+    if (tInp) tInp.value = "【期間限定】" + name + "（再現プレイヤー）を倒そう！";
+    if (bInp) bInp.value = "👻 " + name + "(再現AI)";
+    if (rInp) rInp.value = name + "(再現AI) 撃破";
   }
 
   function gmSaveGhostEvent() {
@@ -2660,15 +3216,13 @@
       rewardTitle,
       expiresAt
     });
+    setTimeout(() => sendSafe({ action: "GM_GET_ADMIN_DATA" }), 250);
   }
 
   function gmDeleteGhostEvent(eventId) {
     if (!confirm("この期間限定イベントを終了しますか？")) return;
     sendSafe({ action: "GM_DELETE_GHOST_EVENT", eventId });
-  }
-
-  function gmDeleteMessage(msgId) {
-    sendSafe({ action: "GM_DELETE_MESSAGE", msgId });
+    setTimeout(() => sendSafe({ action: "GM_GET_ADMIN_DATA" }), 250);
   }
 
   function toggleHomeSettingsAccordion() {
@@ -2779,6 +3333,7 @@
   function showChatToast(msgObj, channelLabel) {
     if (!msgObj || msgObj.isSystem || msgObj.clientId === clientId) return;
     const isWhisper = Boolean(msgObj.toClientId);
+    if (isWhisper && msgObj.toClientId !== clientId && isGM) return; // GMの監視受信は静かにチャット欄に表示
     const mentioned = isMentionedToMe(msgObj.text);
     const imgCount = (msgObj.images || []).length;
     const preview = msgObj.text ? escapeHtml(msgObj.text) : "📷 写真を" + imgCount + "枚送信しました";
@@ -3040,7 +3595,7 @@
     const btn = document.getElementById("createRoomBtn");
     if (!btn) return;
     const myHostedRoom = latestRoomsList.find(r => r.hostId === clientId);
-    if (myHostedRoom) {
+    if (myHostedRoom && !isGM) {
       btn.disabled = true;
       btn.textContent = "すでにルームを作成済みです";
     } else {
@@ -3077,11 +3632,12 @@
       const modeTxt = r.endlessMode ? "エンドレス" : "通常";
       const judgeTxt = r.declareMode ? "宣言モード" : "選択モード";
       const customTxt = r.customActorCount > 0 ? " / 一時+" + r.customActorCount : "";
+      const tourneyBadge = r.isTournament ? '<span class="title-badge title-gold">🏆 公式大会</span>' : "";
       const evBadge = r.eventTitle ? '<span class="title-badge title-red">🔥 ' + escapeHtml(r.eventTitle) + '</span>' : "";
       const descHtml = r.roomDesc ? '<div class="room-card-desc">' + escapeHtml(r.roomDesc) + '</div>' : "";
       return '<div class="room-card">' +
         '<div class="room-card-header">' +
-        '<div class="room-card-title">🏠 ' + escapeHtml(r.roomName) + ' ' + evBadge + '</div>' +
+        '<div class="room-card-title">🏠 ' + escapeHtml(r.roomName) + ' ' + tourneyBadge + ' ' + evBadge + '</div>' +
         phaseBadge +
         '</div>' +
         descHtml +
@@ -3626,6 +4182,7 @@
     const box = document.getElementById(boxId);
     if (!box) return;
     const list = messages || [];
+    const isGlobalBox = (boxId === "homeChatMessages");
     const parts = list.map(m => {
       if (m.isSystem) {
         return '<div class="chat-system-line">' + escapeHtml(m.text) + '（' + escapeHtml(m.time || "") + '）</div>';
@@ -3634,9 +4191,22 @@
       const isWhisper = Boolean(m.toClientId);
       const isMentioned = !isMe && isMentionedToMe(m.text);
       const av = getAvatarSrc(m.avatar, false);
-      const whisperBadge = isWhisper
-        ? '<span class="whisper-tag">🔒 内緒 (' + (isMe ? escapeHtml(m.toName) + "へ" : "あなたへ") + ')</span>'
+
+      let whisperBadge = "";
+      if (isWhisper) {
+        if (isMe) {
+          whisperBadge = '<span class="whisper-tag">🔒 内緒 (' + escapeHtml(m.toName) + 'へ)</span>';
+        } else if (m.toClientId === clientId) {
+          whisperBadge = '<span class="whisper-tag">🔒 内緒 (あなたへ)</span>';
+        } else if (isGM) {
+          whisperBadge = '<span class="whisper-tag">🔒 監査: ' + escapeHtml(m.name) + ' → ' + escapeHtml(m.toName) + '</span>';
+        }
+      }
+
+      const delBtnHtml = (isGM && m.msgId)
+        ? '<button type="button" class="chat-del-btn" title="GM権限で削除" data-mid="' + escapeHtml(m.msgId) + '" data-global="' + isGlobalBox + '" onclick="gmDeleteChatMsg(this.dataset.mid, this.dataset.global)">×</button>'
         : "";
+
       const textHtml = m.text ? '<div>' + formatChatTextWithMentions(m.text) + '</div>' : "";
       const imgs = Array.isArray(m.images) ? m.images : (m.image ? [m.image] : []);
       const imgHtml = imgs.length > 0
@@ -3645,12 +4215,21 @@
       return '<div class="chat-row ' + (isMe ? "me" : "") + ' ' + (isMentioned ? "mentioned" : "") + ' ' + (isWhisper ? "whisper" : "") + '">' +
         '<img class="avatar-sm" src="' + av + '" style="margin-top:2px;cursor:pointer;" data-uid="' + escapeHtml(m.clientId) + '" onclick="openUserProfileModal(this.dataset.uid)" />' +
         '<div class="chat-bubble">' +
-        '<div class="chat-meta">' + whisperBadge + '<span style="cursor:pointer;text-decoration:underline;" data-uid="' + escapeHtml(m.clientId) + '" onclick="openUserProfileModal(this.dataset.uid)">' + escapeHtml(m.name) + '</span> ・ ' + escapeHtml(m.time || "") + '</div>' +
+        '<div class="chat-meta"><span>' + whisperBadge + '<span style="cursor:pointer;text-decoration:underline;" data-uid="' + escapeHtml(m.clientId) + '" onclick="openUserProfileModal(this.dataset.uid)">' + escapeHtml(m.name) + '</span> ・ ' + escapeHtml(m.time || "") + '</span>' + delBtnHtml + '</div>' +
         textHtml + imgHtml +
         '</div></div>';
     });
     box.innerHTML = parts.join("") || '<div style="color:var(--muted);font-size:0.8rem;text-align:center;margin-top:50px;">まだメッセージはありません</div>';
     box.scrollTop = box.scrollHeight;
+  }
+
+  function gmDeleteChatMsg(msgId, isGlobalStr) {
+    if (!isGM || !msgId) return;
+    if (isGlobalStr === "true") {
+      sendSafe({ action: "GM_DELETE_GLOBAL_CHAT", msgId });
+    } else {
+      sendSafe({ action: "GM_DELETE_ROOM_CHAT", msgId });
+    }
   }
 
   function renderRoomChatBoxes(messages) {
@@ -3720,12 +4299,36 @@
         myProfileData = msg.profile;
         isGM = Boolean(msg.isGM);
         document.getElementById("gmHeaderBadge").classList.toggle("hidden", !isGM);
+        document.getElementById("gmTourneyOptionRow").classList.toggle("hidden", !isGM);
+        updateCreateRoomButtonState();
         document.getElementById("myEquippedTitlePreview").innerHTML = myProfileData.equippedTitle
           ? renderTitleBadge(myProfileData.equippedTitle, myProfileData.equippedColor || "gold")
           : '<span style="font-size:0.74rem;color:var(--muted);">称号未装備</span>';
         if (!document.getElementById("profileModalBackdrop").classList.contains("hidden") && activeViewedProfile && activeViewedProfile.clientId === clientId) {
           renderProfileModalContent(myProfileData, true);
         }
+        return;
+      }
+      if (msg.type === "SYSTEM_STATUS_UPDATE") {
+        sysFlags.maintenanceMode = Boolean(msg.maintenanceMode);
+        sysFlags.doublePointsMode = Boolean(msg.doublePointsMode);
+        sysFlags.turnTimeLimit = parseInt(msg.turnTimeLimit) || 0;
+        renderSystemStatusBar();
+        return;
+      }
+      if (msg.type === "TOAST_ALERT") {
+        showToast({
+          title: escapeHtml(msg.title || "通知"),
+          titleColor: "#fde047",
+          body: escapeHtml(msg.body || ""),
+          avatar: savedAvatar,
+          alertClass: "turn-alert"
+        });
+        return;
+      }
+      if (msg.type === "GM_ACTION_RESULT") {
+        alert(msg.message);
+        if (isGM) sendSafe({ action: "GM_GET_ADMIN_DATA" });
         return;
       }
       if (msg.type === "USER_PROFILE_MODAL") {
@@ -3762,6 +4365,8 @@
         if (msg.ok) {
           isGM = true;
           document.getElementById("gmHeaderBadge").classList.remove("hidden");
+          document.getElementById("gmTourneyOptionRow").classList.remove("hidden");
+          updateCreateRoomButtonState();
           alert("👑 管理者権限が有効化されました！");
           if (myProfileData) renderProfileModalContent(myProfileData, true);
         }
@@ -3782,12 +4387,27 @@
         return;
       }
       if (msg.type === "GM_ADMIN_DATA") {
-        renderGmAdminConsole(msg.users, msg.events, msg.gmMessages);
+        gmAdminCache = {
+          users: msg.users || [],
+          events: msg.events || [],
+          gmMessages: msg.gmMessages || [],
+          whisperLogs: msg.whisperLogs || [],
+          unregisteredLogs: msg.unregisteredLogs || [],
+          featuredDecks: msg.featuredDecks || [],
+          rooms: msg.rooms || [],
+          metrics: msg.metrics || {}
+        };
+        renderGmAdminConsole();
         return;
       }
       if (msg.type === "GHOST_EVENTS_UPDATE") {
         activeGhostEvents = msg.events || [];
         renderGhostEventsBanner();
+        return;
+      }
+      if (msg.type === "FEATURED_DECKS_UPDATE") {
+        featuredDecksList = msg.decks || [];
+        renderFeaturedDecks();
         return;
       }
       if (msg.type === "USER_LOGIN_NOTIFY") {
@@ -3870,6 +4490,7 @@
 
         state = msg;
         updateChatTargetSelectors();
+        renderSystemStatusBar();
 
         if (state.phase === "RESULT" && prevPhase !== "RESULT") {
           replayStepIndex = 0;
@@ -3974,20 +4595,7 @@
     document.getElementById("gameAlert").textContent = "";
   }
 
-  function createRoom() {
-    const myHostedRoom = latestRoomsList.find(r => r.hostId === clientId);
-    if (myHostedRoom) {
-      alert("同時に作成できる部屋は1つまでです。");
-      return;
-    }
-
-    const combined = getCombinedActorsList();
-    const orderedSelectedActors = combined.filter(a => selectedActorSet.has(a));
-    if (orderedSelectedActors.length < 4) {
-      alert("使用するカードを4枚以上選択してください。");
-      return;
-    }
-
+  function createRoomWithActors(actorsArr, customsArr) {
     const pName = getCurrentPlayerName();
     localStorage.setItem("va_player_name", pName);
 
@@ -3996,6 +4604,9 @@
       name: "AI-" + (idx + 1),
       pct: Math.min(100, Math.max(1, parseFloat(el.value) || 80))
     }));
+
+    const tourneyCheck = document.getElementById("isTournamentRoomCheck");
+    const isTournament = Boolean(isGM && tourneyCheck && tourneyCheck.checked);
 
     sendSafe({
       action: "CREATE_ROOM",
@@ -4009,11 +4620,29 @@
         declareMode: document.getElementById("declareModeSelect").value === "1",
         startHandSize: parseInt(document.getElementById("startHandInput").value) || 5,
         extraCard: parseInt(document.getElementById("extraCardInput").value) || 3,
-        selectedActors: orderedSelectedActors,
-        customActors: customActorsList.slice(),
+        selectedActors: actorsArr,
+        customActors: customsArr,
+        isTournament,
         aiList
       }
     });
+  }
+
+  function createRoom() {
+    const myHostedRoom = latestRoomsList.find(r => r.hostId === clientId);
+    if (myHostedRoom && !isGM) {
+      alert("同時に作成できる部屋は1つまでです。");
+      return;
+    }
+
+    const combined = getCombinedActorsList();
+    const orderedSelectedActors = combined.filter(a => selectedActorSet.has(a));
+    if (orderedSelectedActors.length < 4) {
+      alert("使用するカードを4枚以上選択してください。");
+      return;
+    }
+
+    createRoomWithActors(orderedSelectedActors, customActorsList.slice());
   }
 
   function joinRoomById(rid) {
@@ -4034,7 +4663,7 @@
   }
 
   function restartGame() {
-    if (state && state.hostId === clientId && rmSettingsInitializedMatch === state.matchCount) {
+    if (state && (state.hostId === clientId || isGM) && rmSettingsInitializedMatch === state.matchCount) {
       const combined = getRmCombinedActorsList();
       const orderedSelectedActors = combined.filter(a => rmSelectedActorSet.has(a));
       if (orderedSelectedActors.length < 4) {
@@ -4095,7 +4724,8 @@
       document.getElementById("setupPanels").classList.add("hidden");
       document.getElementById("lobbyPanel").classList.remove("hidden");
 
-      document.getElementById("lobbyRoomName").textContent = "🏠 " + state.roomName;
+      const tourneyTag = state.isTournament ? " 🏆【公式大会】" : "";
+      document.getElementById("lobbyRoomName").textContent = "🏠 " + state.roomName + tourneyTag;
       document.getElementById("lobbyRoomDesc").textContent = state.roomDesc || "（説明なし）";
       document.getElementById("lobbyDeclareMode").textContent =
         state.settings.declareMode ? "宣言モード" : "選択モード";
@@ -4105,10 +4735,21 @@
       document.getElementById("lobbyCustomActorNote").textContent =
         customList.length > 0 ? "（うち一時カード " + customList.length + "枚）" : "";
 
+      const refBtn = document.getElementById("gmToggleRefereeBtn");
+      refBtn.classList.toggle("hidden", !isGM);
+      if (isGM) {
+        const isRef = (state.refereeIds || []).includes(clientId);
+        refBtn.textContent = isRef ? "🎥 観戦審判中（解除）" : "🎥 観戦審判になる";
+      }
+
       const ul = document.getElementById("lobbyMemberList");
       const memberParts = [];
       state.lobbyHumans.forEach(h => {
         const youBadge = h.id === clientId ? " (あなた)" : "";
+        const isRef = (state.refereeIds || []).includes(h.id);
+        const roleTxt = h.id === state.hostId
+          ? (isRef ? "🎥 審判ホスト" : "👑 ホスト")
+          : (isRef ? "🎥 審判" : "参加者");
         const stackedHtml = renderStackedUserHtml({
           id: h.id,
           name: h.name,
@@ -4118,7 +4759,7 @@
           suffixText: youBadge,
           isAI: false
         });
-        memberParts.push('<li>' + stackedHtml + '<span class="status-tag">' + (h.id === state.hostId ? "👑 ホスト" : "参加者") + '</span></li>');
+        memberParts.push('<li>' + stackedHtml + '<span class="status-tag">' + roleTxt + '</span></li>');
       });
       state.aiConfigs.forEach(ai => {
         const aiDesc = ai.ghostTargetId ? "👻 再現AI" : "知識率 " + ai.pct + "%";
@@ -4134,9 +4775,9 @@
       });
       ul.innerHTML = memberParts.join("");
 
-      const isHost = state.hostId === clientId;
-      document.getElementById("startGameBtn").classList.toggle("hidden", !isHost);
-      document.getElementById("waitingHostText").classList.toggle("hidden", isHost);
+      const canStart = state.hostId === clientId || isGM;
+      document.getElementById("startGameBtn").classList.toggle("hidden", !canStart);
+      document.getElementById("waitingHostText").classList.toggle("hidden", canStart);
     } else {
       document.getElementById("homeView").classList.add("hidden");
       document.getElementById("gameView").classList.remove("hidden");
@@ -4219,6 +4860,9 @@
     document.getElementById("turnNum").textContent = state.turn;
     document.getElementById("deckNum").textContent = state.deckCount;
     document.getElementById("refillNum").textContent = state.refillCount + "/" + state.maxRefill;
+    renderSystemStatusBar();
+
+    document.getElementById("gmInGameControlBox").classList.toggle("hidden", !isGM);
 
     const isSpectator = state.myPid < 0;
     const curP = state.players[state.currentPid];
@@ -4228,7 +4872,7 @@
 
     document.getElementById("turnBanner").textContent =
       state.phase === "RESULT" ? "🏁 ゲーム終了" :
-        isSpectator ? "👀 観戦中（次戦から参加）" :
+        isSpectator ? "👀 観戦・審判中" :
           isMyTurn ? "🔥 あなたのターンです！" : "⏳ " + curP.name + " の思考中...";
 
     document.getElementById("spectatorBanner").classList.toggle("hidden", !isSpectator);
@@ -4261,13 +4905,15 @@
     const activeIds = new Set(state.players.filter(p => !p.leftRoom).map(p => p.id));
     state.lobbyHumans.forEach(h => {
       if (!activeIds.has(h.id)) {
+        const isRef = (state.refereeIds || []).includes(h.id);
+        const subTxt = isRef ? " (🎥 観戦審判)" : " (次戦待機)";
         const stackedHtml = renderStackedUserHtml({
           id: h.id,
           name: "👀 " + h.name,
           avatar: h.avatar,
           equippedTitle: h.equippedTitle,
           equippedColor: h.equippedColor || "gold",
-          suffixText: " (次戦待機)",
+          suffixText: subTxt,
           isAI: false
         });
         stripParts.push('<div class="p-chip" style="border-style:dashed; background:#f8fafc;">' + stackedHtml + '</div>');
@@ -4445,11 +5091,11 @@
       animeArea.classList.remove("hidden");
 
       resultActions.classList.remove("hidden");
-      const isHost = state.hostId === clientId;
-      document.getElementById("rematchBtn").classList.toggle("hidden", !isHost);
-      document.getElementById("rematchSettingsWrapper").classList.toggle("hidden", !isHost);
-      document.getElementById("waitingRematchText").classList.toggle("hidden", isHost);
-      if (isHost) {
+      const canRestart = state.hostId === clientId || isGM;
+      document.getElementById("rematchBtn").classList.toggle("hidden", !canRestart);
+      document.getElementById("rematchSettingsWrapper").classList.toggle("hidden", !canRestart);
+      document.getElementById("waitingRematchText").classList.toggle("hidden", canRestart);
+      if (canRestart) {
         initRematchSettingsPanel();
       }
     } else {
