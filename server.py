@@ -377,12 +377,63 @@ def get_user_status(u: dict) -> str:
         return f"「{room.room_name}」（結果画面）"
 
 
-def get_room_list_data() -> List[dict]:
+async def check_can_user_access_room(
+    client_id: str, room: "GameRoom", is_gm: bool = False, user_friends: Optional[Set[str]] = None
+) -> tuple[bool, str]:
+    """フレンド限定部屋、および他プレイヤーの再現AIを含む部屋の入室・閲覧可否を判定する"""
+    if is_gm or client_id == room.host_id:
+        return True, ""
+
+    if user_friends is None:
+        u_rec = await db.get_or_create_user(client_id)
+        user_friends = set(u_rec.get("friends", []))
+
+    # フレンド限定ルームの場合、ホストとフレンドでなければ不可
+    if room.friends_only and room.host_id not in user_friends:
+        return False, "🔒 このルームはホストのフレンド限定です。"
+
+    # 部屋内で他プレイヤーの再現AIが使われている場合、その本人とフレンドでなければ不可
+    # （例：A↔Bフレンド、B↔Cフレンド、A↔C非フレンドのとき、AのAIがいる部屋にCは入れない）
+    for ai in room.ai_configs:
+        gid = str(ai.get("ghostTargetId") or "").strip()
+        if not gid or gid == client_id or gid == room.host_id:
+            continue
+        if room.event_info and room.event_info.get("target_client_id") == gid:
+            continue
+        if gid not in user_friends:
+            return False, "🔒 フレンド限定の再現AIが含まれているため入室できません。"
+
+    return True, ""
+
+
+def get_room_list_data(viewer_id: str = "", is_gm: bool = False, viewer_friends: Optional[Set[str]] = None) -> List[dict]:
     res = []
     for rid, room in rooms.items():
+        if viewer_id and not is_gm and viewer_id != room.host_id:
+            f_set = viewer_friends if viewer_friends is not None else set()
+            if room.friends_only and room.host_id not in f_set:
+                continue
+            blocked_by_ghost = False
+            for ai in room.ai_configs:
+                gid = str(ai.get("ghostTargetId") or "").strip()
+                if not gid or gid == viewer_id or gid == room.host_id:
+                    continue
+                if room.event_info and room.event_info.get("target_client_id") == gid:
+                    continue
+                if gid not in f_set:
+                    blocked_by_ghost = True
+                    break
+            if blocked_by_ghost:
+                continue
+
         host_name = next((h["name"] for h in room.lobby_humans if h["id"] == room.host_id), "ホスト")
         selected_count = len(room.settings.get("selectedActors") or [])
         custom_count = len(room.custom_actors)
+        ghost_target_ids = [
+            str(ai.get("ghostTargetId")).strip()
+            for ai in room.ai_configs
+            if str(ai.get("ghostTargetId") or "").strip()
+        ]
         res.append({
             "roomId": rid,
             "roomName": room.room_name,
@@ -394,6 +445,8 @@ def get_room_list_data() -> List[dict]:
             "aiCount": len(room.ai_configs),
             "endlessMode": bool(room.settings.get("endlessMode", False)),
             "declareMode": bool(room.settings.get("declareMode", False)),
+            "friendsOnly": bool(room.friends_only),
+            "ghostTargetIds": ghost_target_ids,
             "isTournament": bool(room.is_tournament),
             "actorCount": selected_count,
             "customActorCount": custom_count,
@@ -404,12 +457,16 @@ def get_room_list_data() -> List[dict]:
 
 
 async def broadcast_room_list():
-    payload = json.dumps({"type": "ROOM_LIST", "rooms": get_room_list_data()}, ensure_ascii=False)
-    for u in list(connected_users.values()):
+    for cid, u in list(connected_users.items()):
         ws = u.get("ws")
         if ws:
             try:
-                await ws.send_text(payload)
+                is_gm = bool(u.get("is_gm", False))
+                f_set = set(u.get("friends", []))
+                visible_rooms = get_room_list_data(viewer_id=cid, is_gm=is_gm, viewer_friends=f_set)
+                await ws.send_text(
+                    json.dumps({"type": "ROOM_LIST", "rooms": visible_rooms}, ensure_ascii=False)
+                )
             except Exception:
                 pass
 
@@ -494,6 +551,7 @@ async def build_friends_detail_list(user_rec: Dict[str, Any]) -> Dict[str, Any]:
             online_u = connected_users.get(fid)
             f_rec = await db.get_or_create_user(fid)
             is_online = bool(online_u and online_u.get("ws") is not None)
+            last_login = f_rec.get("last_login_at") or f_rec.get("first_login_at") or ""
             out.append({
                 "clientId": fid,
                 "name": (online_u.get("name") if online_u else None) or f_rec.get("name", ""),
@@ -502,7 +560,7 @@ async def build_friends_detail_list(user_rec: Dict[str, Any]) -> Dict[str, Any]:
                 "equippedColor": f_rec.get("equipped_color", "gold"),
                 "isOnline": is_online,
                 "status": get_user_status(online_u) if is_online else "オフライン",
-                "lastLoginAt": f_rec.get("last_login_at", "-"),
+                "lastLoginAt": last_login,
             })
         out.sort(key=lambda x: (not x["isOnline"], x["lastLoginAt"]), reverse=False)
         return out
@@ -514,9 +572,10 @@ async def build_friends_detail_list(user_rec: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
-def build_public_profile_payload(user_rec: Dict[str, Any], viewer_id: str = "") -> dict:
+def build_public_profile_payload(user_rec: Dict[str, Any], viewer_id: str = "", viewer_is_gm: bool = False) -> dict:
     cid = user_rec["client_id"]
     is_self = (cid == viewer_id)
+    can_view_private = is_self or viewer_is_gm
     online_u = connected_users.get(cid, {})
     st = user_rec.get("stats", {})
     priv = user_rec.get("privacy", {"show_stats": True, "show_animes": True, "show_actors": True})
@@ -535,9 +594,13 @@ def build_public_profile_payload(user_rec: Dict[str, Any], viewer_id: str = "") 
 
     ghost_info = db.compute_ghost_level_info(st)
 
-    show_stats = is_self or bool(priv.get("show_stats", True))
-    show_animes = is_self or bool(priv.get("show_animes", True))
-    show_actors = is_self or bool(priv.get("show_actors", True))
+    raw_show_stats = bool(priv.get("show_stats", True))
+    raw_show_animes = bool(priv.get("show_animes", True))
+    raw_show_actors = bool(priv.get("show_actors", True))
+
+    show_stats = can_view_private or raw_show_stats
+    show_animes = can_view_private or raw_show_animes
+    show_actors = can_view_private or raw_show_actors
 
     return {
         "clientId": cid,
@@ -547,8 +610,8 @@ def build_public_profile_payload(user_rec: Dict[str, Any], viewer_id: str = "") 
         "equippedTitle": user_rec.get("equipped_title", ""),
         "equippedColor": user_rec.get("equipped_color", "gold"),
         "equippedTitles": user_rec.get("equipped_titles", []),
-        # 所持称号一覧・進捗は本人のみ閲覧可能（他プレイヤーからは非公開）
-        "titles": user_rec.get("titles", []) if is_self else [],
+        # 所持称号一覧は本人またはGMのみ閲覧可能
+        "titles": user_rec.get("titles", []) if can_view_private else [],
         "titleCatalog": db.build_title_progress_catalog(user_rec) if is_self else None,
         "privacy": priv,
         "favoriteDecks": user_rec.get("favorite_decks", []) if is_self else [],
@@ -561,9 +624,9 @@ def build_public_profile_payload(user_rec: Dict[str, Any], viewer_id: str = "") 
         "isBanned": bool(user_rec.get("is_banned", False)),
         "ghostLevel": ghost_info,
         "stats": {
-            "visible": show_stats,
-            "animesVisible": show_animes,
-            "actorsVisible": show_actors,
+            "visible": raw_show_stats,
+            "animesVisible": raw_show_animes,
+            "actorsVisible": raw_show_actors,
             "matches": matches if show_stats else None,
             "wins": wins if show_stats else None,
             "winRate": win_rate if show_stats else None,
@@ -607,6 +670,7 @@ class GameRoom:
         self.room_name = room_name
         self.room_desc = room_desc
         self.settings = settings
+        self.friends_only: bool = bool(settings.get("friendsOnly", False))
         self.is_tournament: bool = bool(settings.get("isTournament", False))
         # 審判は明示的ON時のみ（大会作成時またはボタン押下時）
         self.referee_ids: Set[str] = set()
@@ -628,7 +692,7 @@ class GameRoom:
         self._sync_custom_actors_from_settings(settings)
 
         self.players: List[dict] = []
-        self.eliminated_order: List[str] = []  # エンドレスモードで脱落した順のプレイヤーID
+        self.eliminated_order: List[str] = []
         self.voice_actors: List[str] = []
         self.voice_actors_set: Set[str] = set()
         self.deck: List[str] = []
@@ -747,7 +811,6 @@ class GameRoom:
     def _track_human_play(self, client_id: str, hand_card: str, field_card: str, anime: str):
         if not client_id or client_id.startswith("ai_"):
             return
-        # 使用デッキが200枚以上のときのみアニメ・声優の使用回数をカウント
         if len(self.voice_actors) < 200:
             return
         mult = 2 if double_points_mode else 1
@@ -1009,7 +1072,6 @@ class GameRoom:
                 h["equippedTitle"] = connected_users[h["id"]].get("equipped_title", "")
                 h["equippedColor"] = connected_users[h["id"]].get("equipped_color", "gold")
 
-        # 審判モード（referee_ids）に明示的に入ったユーザーのみ観戦審判専任とする
         humans = [dict(h) for h in self.lobby_humans if h["id"] not in self.referee_ids]
         for h in self.lobby_humans:
             if h["id"] in self.referee_ids:
@@ -1052,7 +1114,7 @@ class GameRoom:
                 g_lv = g_info["level"]
                 if f"Lv.{g_lv}" not in base_name:
                     base_name = f"{base_name} Lv.{g_lv}"
-            g_title = f"👻 再現AI Lv.{g_lv}" if gid else ""
+            g_title = f"👻 プレイヤーLv.{g_lv}" if gid else ""
             self.players.append({
                 "id": f"ai_{idx+1}",
                 "name": base_name,
@@ -1087,7 +1149,6 @@ class GameRoom:
             gid = p.get("ghostTargetId", "")
             pct = p["aiPct"]
 
-            # 再現AI（ゴーストAI）：モデル本人が実際に宣言したことのあるアニメのみを厳密に出す
             if gid and gid in ghost_records:
                 g_stats = ghost_records[gid].get("stats", {})
                 anime_counts: Dict[str, int] = g_stats.get("anime_counts", {})
@@ -1105,7 +1166,6 @@ class GameRoom:
                     "level": g_lv,
                 }
 
-                # 本人が1回以上宣言したアニメのみを許可セットとする
                 allowed_animes: Set[str] = {a for a, c in anime_counts.items() if int(c) > 0}
                 known_map_set: Dict[tuple, Set[str]] = {}
 
@@ -1118,7 +1178,6 @@ class GameRoom:
                             if a2 not in va_set or anime not in allowed_animes:
                                 continue
                             used_cnt = int(anime_counts.get(anime, 0))
-                            # レベルと反復回数が高いほど想起率が上昇（最大100%）
                             recall_prob = min(
                                 100.0,
                                 55.0 + (g_lv * 2.5) + (used_cnt * 6.0) + (p_base * 10.0),
@@ -1188,7 +1247,6 @@ class GameRoom:
             (i for i, p in enumerate(self.players) if p["id"] == client_id and not p.get("leftRoom")),
             -1,
         )
-        # 審判は明示的に referee_ids に入っている場合のみ全手札閲覧
         is_referee = client_id in self.referee_ids
 
         can_see_all_hands = (
@@ -1239,6 +1297,7 @@ class GameRoom:
             "settings": {
                 "endlessMode": bool(self.settings.get("endlessMode", False)),
                 "declareMode": bool(self.settings.get("declareMode", False)),
+                "friendsOnly": bool(self.friends_only),
                 "startHandSize": self.settings.get("startHandSize", 5),
                 "extraCard": self.settings.get("extraCard", 3),
                 "selectedCount": len(self.settings.get("selectedActors") or []),
@@ -1297,7 +1356,6 @@ class GameRoom:
                         boss_rank = p.get("rank") or 999
                         break
 
-            # 観戦モードで試合を見守った人間の観戦回数をカウント
             participant_ids = {p["id"] for p in human_players}
             spectator_candidates = set(self.spectator_ids_in_match) | {
                 h["id"] for h in self.lobby_humans if h["id"] not in participant_ids
@@ -1384,13 +1442,8 @@ class GameRoom:
         self.turn_deadline_ts = 0.0
 
         endless = bool(self.settings.get("endlessMode", False))
-        total_n = len(self.players)
 
         if endless:
-            # エンドレスモード順位：
-            # 1) 最後まで生き残った人（手札枚数が少ない順）が上位
-            # 2) 脱落した人は、遅く脱落した人ほど上位・最初に脱落した人が最下位
-            # 3) 途中退室者は最下位
             leavers = [x for x in self.players if x.get("leftRoom")]
             eliminated_map = {pid_str: idx for idx, pid_str in enumerate(self.eliminated_order)}
             eliminated_non_leaver = [
@@ -1401,7 +1454,6 @@ class GameRoom:
             ]
 
             survivors.sort(key=lambda x: len(x["hand"]))
-            # 遅く脱落した人（eliminated_orderの後ろ）を先に並べる
             eliminated_non_leaver.sort(key=lambda x: eliminated_map[x["id"]], reverse=True)
 
             ordered = survivors + eliminated_non_leaver + leavers
@@ -1448,7 +1500,6 @@ class GameRoom:
                 p["finished"] = True
                 if p["id"] not in self.eliminated_order:
                     self.eliminated_order.append(p["id"])
-                # 暫定の逆順順位（最初に脱落した人が最下位側になる）
                 elim_idx = self.eliminated_order.index(p["id"])
                 non_leaver_total = sum(1 for x in self.players if not x.get("leftRoom"))
                 p["rank"] = max(1, non_leaver_total - elim_idx)
@@ -1524,7 +1575,6 @@ class GameRoom:
                     base_score += 20.0
 
             co_cnt = co_counter.get(h, 0)
-            # 再現AIはレベルが高いほど手札温存・出しやすさの読み精度が向上する
             strategy_weight = 0.1 * min(2.5, 0.7 + g_level * 0.08) if ghost_prof else 0.1
             base_score += (total_va - co_cnt) * strategy_weight
 
@@ -1539,7 +1589,6 @@ class GameRoom:
                 chosen_anime = valid[0]
                 anime_bonus = 0.0
                 if fav_animes:
-                    # 再現AIは必ずモデル本人が宣言したことのあるアニメのみから選択
                     strict_valid = [a for a in valid if int(fav_animes.get(a, 0)) > 0]
                     if not strict_valid:
                         continue
@@ -1795,6 +1844,8 @@ async def websocket_endpoint(ws: WebSocket):
                     if room_id and room_id not in rooms:
                         room_id = None
 
+                    my_friends_list = list(user_rec.get("friends", []))
+
                     connected_users[client_id] = {
                         "id": client_id,
                         "name": name,
@@ -1802,6 +1853,7 @@ async def websocket_endpoint(ws: WebSocket):
                         "equipped_title": user_rec.get("equipped_title", ""),
                         "equipped_color": user_rec.get("equipped_color", "gold"),
                         "bio": user_rec.get("bio", ""),
+                        "friends": my_friends_list,
                         "is_muted": bool(user_rec.get("is_muted", False)),
                         "is_banned": bool(user_rec.get("is_banned", False)),
                         "ws": ws,
@@ -1815,7 +1867,7 @@ async def websocket_endpoint(ws: WebSocket):
                         json.dumps(
                             {
                                 "type": "MY_PROFILE_DATA",
-                                "profile": build_public_profile_payload(user_rec, client_id),
+                                "profile": build_public_profile_payload(user_rec, client_id, is_gm_session),
                                 "friendsData": friends_data,
                                 "isGM": is_gm_session,
                             },
@@ -1839,8 +1891,9 @@ async def websocket_endpoint(ws: WebSocket):
                             ensure_ascii=False,
                         )
                     )
+                    visible_rooms = get_room_list_data(viewer_id=client_id, is_gm=is_gm_session, viewer_friends=set(my_friends_list))
                     await ws.send_text(
-                        json.dumps({"type": "ROOM_LIST", "rooms": get_room_list_data()}, ensure_ascii=False)
+                        json.dumps({"type": "ROOM_LIST", "rooms": visible_rooms}, ensure_ascii=False)
                     )
                     active_events = await db.get_active_ghost_events()
                     await ws.send_text(
@@ -1905,7 +1958,7 @@ async def websocket_endpoint(ws: WebSocket):
                         json.dumps(
                             {
                                 "type": "MY_PROFILE_DATA",
-                                "profile": build_public_profile_payload(user_rec, client_id),
+                                "profile": build_public_profile_payload(user_rec, client_id, is_gm_session),
                                 "friendsData": friends_data,
                                 "isGM": is_gm_session,
                             },
@@ -1948,7 +2001,7 @@ async def websocket_endpoint(ws: WebSocket):
                         json.dumps(
                             {
                                 "type": "MY_PROFILE_DATA",
-                                "profile": build_public_profile_payload(user_rec, client_id),
+                                "profile": build_public_profile_payload(user_rec, client_id, is_gm_session),
                                 "friendsData": friends_data,
                                 "isGM": is_gm_session,
                             },
@@ -1969,7 +2022,7 @@ async def websocket_endpoint(ws: WebSocket):
                         json.dumps(
                             {
                                 "type": "MY_PROFILE_DATA",
-                                "profile": build_public_profile_payload(user_rec, client_id),
+                                "profile": build_public_profile_payload(user_rec, client_id, is_gm_session),
                                 "friendsData": friends_data,
                                 "isGM": is_gm_session,
                             },
@@ -1983,12 +2036,14 @@ async def websocket_endpoint(ws: WebSocket):
                     op = str(data.get("op", "")).strip()
                     ok, msg_txt = await db.handle_friend_action(client_id, target_id, op)
                     my_rec = await db.get_or_create_user(client_id)
+                    if client_id in connected_users:
+                        connected_users[client_id]["friends"] = list(my_rec.get("friends", []))
                     my_fdata = await build_friends_detail_list(my_rec)
                     await ws.send_text(
                         json.dumps(
                             {
                                 "type": "MY_PROFILE_DATA",
-                                "profile": build_public_profile_payload(my_rec, client_id),
+                                "profile": build_public_profile_payload(my_rec, client_id, is_gm_session),
                                 "friendsData": my_fdata,
                                 "isGM": is_gm_session,
                             },
@@ -2001,16 +2056,16 @@ async def websocket_endpoint(ws: WebSocket):
                             ensure_ascii=False,
                         )
                     )
-                    # 相手がオンラインなら相手のフレンド一覧も即時更新
                     if target_id in connected_users and connected_users[target_id].get("ws"):
                         try:
                             ot_rec = await db.get_or_create_user(target_id)
+                            connected_users[target_id]["friends"] = list(ot_rec.get("friends", []))
                             ot_fdata = await build_friends_detail_list(ot_rec)
                             await connected_users[target_id]["ws"].send_text(
                                 json.dumps(
                                     {
                                         "type": "MY_PROFILE_DATA",
-                                        "profile": build_public_profile_payload(ot_rec, target_id),
+                                        "profile": build_public_profile_payload(ot_rec, target_id, connected_users[target_id].get("is_gm", False)),
                                         "friendsData": ot_fdata,
                                         "isGM": connected_users[target_id].get("is_gm", False),
                                     },
@@ -2019,6 +2074,7 @@ async def websocket_endpoint(ws: WebSocket):
                             )
                         except Exception:
                             pass
+                    await broadcast_room_list()
                     continue
 
                 if action == "GET_USER_PROFILE":
@@ -2030,7 +2086,7 @@ async def websocket_endpoint(ws: WebSocket):
                         json.dumps(
                             {
                                 "type": "USER_PROFILE_MODAL",
-                                "profile": build_public_profile_payload(target_rec, client_id),
+                                "profile": build_public_profile_payload(target_rec, client_id, is_gm_session),
                             },
                             ensure_ascii=False,
                         )
@@ -2045,6 +2101,7 @@ async def websocket_endpoint(ws: WebSocket):
                             connected_users[client_id]["is_gm"] = True
                         await ws.send_text(json.dumps({"type": "GM_VERIFIED", "ok": True}, ensure_ascii=False))
                         await broadcast_global_chat()
+                        await broadcast_room_list()
                         if current_room:
                             await current_room.broadcast()
                         continue
@@ -2057,7 +2114,7 @@ async def websocket_endpoint(ws: WebSocket):
                                 "type": "TRANSFER_RESULT",
                                 "ok": ok,
                                 "message": msg_txt,
-                                "profile": build_public_profile_payload(user_rec, client_id),
+                                "profile": build_public_profile_payload(user_rec, client_id, is_gm_session),
                             },
                             ensure_ascii=False,
                         )
@@ -2086,7 +2143,7 @@ async def websocket_endpoint(ws: WebSocket):
                                     "type": "RECOVER_SUCCESS",
                                     "newClientId": found["client_id"],
                                     "name": found["name"],
-                                    "profile": build_public_profile_payload(found, found["client_id"]),
+                                    "profile": build_public_profile_payload(found, found["client_id"], is_gm_session),
                                 },
                                 ensure_ascii=False,
                             )
@@ -2124,7 +2181,7 @@ async def websocket_endpoint(ws: WebSocket):
                                     json.dumps(
                                         {
                                             "type": "MY_PROFILE_DATA",
-                                            "profile": build_public_profile_payload(target_rec, target_id),
+                                            "profile": build_public_profile_payload(target_rec, target_id, connected_users[target_id].get("is_gm", False)),
                                             "isGM": connected_users[target_id].get("is_gm", False),
                                         },
                                         ensure_ascii=False,
@@ -2136,7 +2193,7 @@ async def websocket_endpoint(ws: WebSocket):
                         json.dumps(
                             {
                                 "type": "USER_PROFILE_MODAL",
-                                "profile": build_public_profile_payload(target_rec, client_id),
+                                "profile": build_public_profile_payload(target_rec, client_id, is_gm_session),
                             },
                             ensure_ascii=False,
                         )
@@ -2163,7 +2220,7 @@ async def websocket_endpoint(ws: WebSocket):
                                     json.dumps(
                                         {
                                             "type": "MY_PROFILE_DATA",
-                                            "profile": build_public_profile_payload(target_rec, target_id),
+                                            "profile": build_public_profile_payload(target_rec, target_id, connected_users[target_id].get("is_gm", False)),
                                             "isGM": connected_users[target_id].get("is_gm", False),
                                         },
                                         ensure_ascii=False,
@@ -2175,7 +2232,7 @@ async def websocket_endpoint(ws: WebSocket):
                         json.dumps(
                             {
                                 "type": "USER_PROFILE_MODAL",
-                                "profile": build_public_profile_payload(target_rec, client_id),
+                                "profile": build_public_profile_payload(target_rec, client_id, is_gm_session),
                             },
                             ensure_ascii=False,
                         )
@@ -2199,7 +2256,7 @@ async def websocket_endpoint(ws: WebSocket):
                                 "whisperLogs": list(reversed(whisper_audit_logs)),
                                 "unregisteredLogs": unreg_logs,
                                 "featuredDecks": f_decks,
-                                "rooms": get_room_list_data(),
+                                "rooms": get_room_list_data(viewer_id=client_id, is_gm=True),
                                 "metrics": get_server_metrics(),
                             },
                             ensure_ascii=False,
@@ -2520,6 +2577,9 @@ async def websocket_endpoint(ws: WebSocket):
                         await remove_user_from_room(client_id, current_room)
                         current_room = None
 
+                    user_rec = await db.get_or_create_user(client_id, name)
+                    my_friends_set = set(user_rec.get("friends", []))
+
                     settings = data.get("settings") or {}
                     if settings.get("isTournament") and not is_gm_session:
                         settings["isTournament"] = False
@@ -2530,7 +2590,14 @@ async def websocket_endpoint(ws: WebSocket):
                     sanitized_ai = []
                     for idx_a, ai_cfg in enumerate(raw_ai_list):
                         gid = str(ai_cfg.get("ghostTargetId") or "").strip()
-                        if gid and gid != client_id and not is_gm_session and gid not in event_target_ids:
+                        # 自分自身・フレンド・開催中イベント対象・GM以外は再現AI指定を無効化
+                        if (
+                            gid
+                            and gid != client_id
+                            and gid not in my_friends_set
+                            and not is_gm_session
+                            and gid not in event_target_ids
+                        ):
                             gid = ""
                         sanitized_ai.append({
                             "name": str(ai_cfg.get("name") or f"AI-{idx_a+1}")[:30],
@@ -2542,7 +2609,6 @@ async def websocket_endpoint(ws: WebSocket):
                     room_name = str(settings.get("roomName", "")).strip()[:40] or f"{name}の部屋"
                     room_desc = str(settings.get("roomDesc", "")).strip()[:100]
 
-                    user_rec = await db.get_or_create_user(client_id, name)
                     eq_title = user_rec.get("equipped_title", "")
                     eq_color = user_rec.get("equipped_color", "gold")
 
@@ -2566,6 +2632,7 @@ async def websocket_endpoint(ws: WebSocket):
                         "equipped_title": eq_title,
                         "equipped_color": eq_color,
                         "bio": user_rec.get("bio", ""),
+                        "friends": list(my_friends_set),
                         "is_muted": bool(user_rec.get("is_muted", False)),
                         "is_banned": bool(user_rec.get("is_banned", False)),
                         "ws": ws,
@@ -2585,14 +2652,30 @@ async def websocket_endpoint(ws: WebSocket):
                     room = rooms.get(rid)
                     if not room:
                         await ws.send_text(json.dumps({"type": "ERROR", "message": "選択したルームはすでに解散されました。"}, ensure_ascii=False))
-                        await ws.send_text(json.dumps({"type": "ROOM_LIST", "rooms": get_room_list_data()}, ensure_ascii=False))
+                        u_f = set(connected_users.get(client_id, {}).get("friends", []))
+                        await ws.send_text(json.dumps({"type": "ROOM_LIST", "rooms": get_room_list_data(client_id, is_gm_session, u_f)}, ensure_ascii=False))
+                        continue
+
+                    user_rec = await db.get_or_create_user(client_id, name)
+                    my_friends_set = set(user_rec.get("friends", []))
+
+                    can_enter, deny_reason = await check_can_user_access_room(
+                        client_id, room, is_gm=is_gm_session, user_friends=my_friends_set
+                    )
+                    if not can_enter:
+                        await ws.send_text(json.dumps({"type": "ERROR", "message": deny_reason}, ensure_ascii=False))
+                        await ws.send_text(
+                            json.dumps(
+                                {"type": "ROOM_LIST", "rooms": get_room_list_data(client_id, is_gm_session, my_friends_set)},
+                                ensure_ascii=False,
+                            )
+                        )
                         continue
 
                     if current_room and current_room.room_id != rid and current_room.room_id in rooms:
                         await remove_user_from_room(client_id, current_room)
                         current_room = None
 
-                    user_rec = await db.get_or_create_user(client_id, name)
                     eq_title = user_rec.get("equipped_title", "")
                     eq_color = user_rec.get("equipped_color", "gold")
 
@@ -2628,6 +2711,7 @@ async def websocket_endpoint(ws: WebSocket):
                         "equipped_title": eq_title,
                         "equipped_color": eq_color,
                         "bio": user_rec.get("bio", ""),
+                        "friends": list(my_friends_set),
                         "is_muted": bool(user_rec.get("is_muted", False)),
                         "is_banned": bool(user_rec.get("is_banned", False)),
                         "ws": ws,
@@ -2686,7 +2770,31 @@ async def websocket_endpoint(ws: WebSocket):
                 elif action in ("START_GAME", "RESTART_GAME") and current_room:
                     if client_id == current_room.host_id or is_gm_session:
                         if isinstance(data.get("settings"), dict):
-                            changed = current_room.update_settings(data["settings"])
+                            new_s = dict(data["settings"])
+                            if isinstance(new_s.get("aiList"), list):
+                                host_rec = await db.get_or_create_user(current_room.host_id)
+                                host_friends = set(host_rec.get("friends", []))
+                                active_events = await db.get_active_ghost_events()
+                                event_target_ids = {ev["target_client_id"] for ev in active_events}
+                                cleaned_ai = []
+                                for idx_a, ai_cfg in enumerate(new_s["aiList"][:10]):
+                                    gid = str(ai_cfg.get("ghostTargetId") or "").strip()
+                                    if (
+                                        gid
+                                        and gid != current_room.host_id
+                                        and gid not in host_friends
+                                        and not is_gm_session
+                                        and gid not in event_target_ids
+                                    ):
+                                        gid = ""
+                                    cleaned_ai.append({
+                                        "name": str(ai_cfg.get("name") or f"AI-{idx_a+1}")[:30],
+                                        "pct": max(1.0, min(float(ai_cfg.get("pct", 80)), 100.0)),
+                                        "ghostTargetId": gid,
+                                    })
+                                new_s["aiList"] = cleaned_ai
+
+                            changed = current_room.update_settings(new_s)
                             if changed:
                                 current_room.add_chat("system", "システム", "", "⚙️ ホストが次戦のルール・使用カード設定を更新しました", is_system=True)
                         await current_room.start_game()

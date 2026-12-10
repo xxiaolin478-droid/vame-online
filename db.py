@@ -353,7 +353,7 @@ def _merge_user_defaults(row_dict: Dict[str, Any]) -> Dict[str, Any]:
     base["login_days"] = min(MAX_LOGIN_DAYS, int(row_dict.get("login_days") or 0))
     base["last_login_date"] = row_dict.get("last_login_date") or ""
     base["first_login_at"] = row_dict.get("first_login_at") or base["first_login_at"]
-    base["last_login_at"] = row_dict.get("last_login_at") or base["last_login_at"]
+    base["last_login_at"] = row_dict.get("last_login_at") or row_dict.get("first_login_at") or base["last_login_at"]
     base["is_muted"] = bool(row_dict.get("is_muted", False))
     base["is_banned"] = bool(row_dict.get("is_banned", False))
 
@@ -363,6 +363,24 @@ def _merge_user_defaults(row_dict: Dict[str, Any]) -> Dict[str, Any]:
             st[k] = v
     base["stats"] = st
     return base
+
+
+async def user_exists(client_id: str) -> bool:
+    cid = (client_id or "").strip()
+    if not cid or cid.startswith("ai_"):
+        return False
+    if USE_POSTGRES and pool:
+        try:
+            async with pool.connection() as conn:
+                async with conn.cursor() as cur:
+                    await cur.execute("SELECT 1 FROM users WHERE client_id = %s", (cid,))
+                    row = await cur.fetchone()
+                    return row is not None
+        except Exception as e:
+            print(f"DB user_exists エラー: {e}")
+
+    db = _load_local_json()
+    return cid in db.get("users", {})
 
 
 async def get_or_create_user(client_id: str, name: str = "", record_login: bool = False) -> Dict[str, Any]:
@@ -377,7 +395,7 @@ async def get_or_create_user(client_id: str, name: str = "", record_login: bool 
                         SELECT client_id, transfer_code, name, bio, equipped_title, equipped_titles_json,
                                privacy_json, friends_json, fav_decks_json, titles_json, stats_json,
                                login_count, login_days, last_login_date, first_login_at, last_login_at,
-                               is_muted, is_banned
+                               is_muted, is_banned, TO_CHAR(updated_at AT TIME ZONE 'Asia/Tokyo', 'YYYY-MM-DD HH24:MI')
                         FROM users WHERE client_id = %s
                         """,
                         (client_id,),
@@ -385,6 +403,7 @@ async def get_or_create_user(client_id: str, name: str = "", record_login: bool 
                     row = await cur.fetchone()
                     if row:
                         f_obj = json.loads(row[7] or "{}")
+                        fallback_ts = row[18] or now_s
                         user = _merge_user_defaults({
                             "client_id": row[0],
                             "transfer_code": row[1],
@@ -402,8 +421,8 @@ async def get_or_create_user(client_id: str, name: str = "", record_login: bool 
                             "login_count": row[11],
                             "login_days": row[12],
                             "last_login_date": row[13] or "",
-                            "first_login_at": row[14] or now_s,
-                            "last_login_at": row[15] or now_s,
+                            "first_login_at": row[14] or fallback_ts,
+                            "last_login_at": row[15] or fallback_ts,
                             "is_muted": row[16],
                             "is_banned": row[17],
                         })
@@ -483,6 +502,8 @@ async def save_user(user: Dict[str, Any]):
     user["equipped_title"] = eq_list[0]["label"] if eq_list else ""
     user["equipped_color"] = eq_list[0]["color"] if eq_list else "gold"
     user["login_days"] = min(MAX_LOGIN_DAYS, int(user.get("login_days") or 0))
+    if not user.get("last_login_at"):
+        user["last_login_at"] = now_jst_full()
 
     f_json = json.dumps(
         {
@@ -592,6 +613,12 @@ async def find_user_by_id_and_code(target_id: str, code: str) -> Optional[Dict[s
 async def handle_friend_action(actor_id: str, target_id: str, op: str) -> tuple[bool, str]:
     if not actor_id or not target_id or actor_id == target_id or target_id.startswith("ai_"):
         return False, "対象ユーザーが無効です。"
+
+    # 申請時は実在するプレイヤーIDかどうかを必ずチェック（未登録IDでのダミー作成を防止）
+    if op == "REQUEST":
+        if not await user_exists(target_id):
+            return False, f"ID「{target_id}」のプレイヤーが見つかりません。"
+
     me = await get_or_create_user(actor_id)
     other = await get_or_create_user(target_id)
 
@@ -609,7 +636,6 @@ async def handle_friend_action(actor_id: str, target_id: str, op: str) -> tuple[
         if len(my_friends) >= MAX_FRIENDS:
             return False, f"フレンド上限（{MAX_FRIENDS}人）に達しています。"
         if target_id in my_in:
-            # 相手からすでに申請が来ていればそのまま相互承認
             op = "ACCEPT"
         else:
             my_out.add(target_id)
