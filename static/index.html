@@ -1941,7 +1941,7 @@
 
   <script>
     const DEFAULT_AVATAR = "data:image/svg+xml;utf8," + encodeURIComponent(
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#cbd5e1"/><circle cx="32" cy="24" r="12" fill="#64748b"/><path d="M12 58c0-11 9-18 20-18s20 7 20 18" fill="#64748b"/></svg>`
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#cbd5e1"/><circle cx="32" cy="24" r="12" fill="#64748b"/><path d="M12 58c0-11 9-18 20-18s20 7 20 18" fill="#64748b"/></svg>'
     );
 
     let clientId = localStorage.getItem("va_client_id");
@@ -2014,7 +2014,7 @@
     function getAvatarSrc(avatarStr, isAI = false) {
       if (isAI && !avatarStr) {
         return "data:image/svg+xml;utf8," + encodeURIComponent(
-          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#1e293b"/><rect x="16" y="20" width="32" height="24" rx="6" fill="#38bdf8"/><circle cx="25" cy="32" r="3" fill="#0f172a"/><circle cx="39" cy="32" r="3" fill="#0f172a"/></svg>`
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#1e293b"/><rect x="16" y="20" width="32" height="24" rx="6" fill="#38bdf8"/><circle cx="25" cy="32" r="3" fill="#0f172a"/><circle cx="39" cy="32" r="3" fill="#0f172a"/></svg>'
         );
       }
       return avatarStr || DEFAULT_AVATAR;
@@ -2025,7 +2025,8 @@
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
     }
 
     function escapeRegExp(str) {
@@ -2039,24 +2040,23 @@
 
     function renderTitleBadge(label, color = "gold") {
       if (!label) return "";
-      const cls = ["green", "blue", "silver", "gold", "red"].includes(color) ? `title-${color}` : "title-gold";
-      return `<span class="title-badge ${cls}">🏅 ${escapeHtml(label)}</span>`;
+      const cls = ["green", "blue", "silver", "gold", "red"].includes(color) ? "title-" + color : "title-gold";
+      return '<span class="title-badge ' + cls + '">🏅 ' + escapeHtml(label) + '</span>';
     }
 
-    // 縦積みプレイヤー表示（名前の下に称号を配置して横伸びを防止）
-    function renderStackedUserHtml({ id, name, avatar, equippedTitle, equippedColor = "gold", suffixText = "", isAI = false }) {
-      const av = getAvatarSrc(avatar, isAI);
-      const tBadge = equippedTitle ? renderTitleBadge(equippedTitle, equippedColor) : "";
-      const clickAttr = (!isAI && id) ? `onclick="openUserProfileModal('${escapeHtml(id)}')"` : `style="cursor:default;"`;
-      return `
-        <div class="user-stack-row" ${clickAttr}>
-          <img class="avatar-sm" src="${av}" />
-          <div class="user-stack-info">
-            <div class="user-stack-name">${escapeHtml(name)}${suffixText}</div>
-            ${tBadge ? `<div>${tBadge}</div>` : ""}
-          </div>
-        </div>
-      `;
+    function renderStackedUserHtml(opts) {
+      const av = getAvatarSrc(opts.avatar, opts.isAI);
+      const tBadge = opts.equippedTitle ? renderTitleBadge(opts.equippedTitle, opts.equippedColor || "gold") : "";
+      const clickAttr = (!opts.isAI && opts.id)
+        ? 'data-uid="' + escapeHtml(opts.id) + '" onclick="openUserProfileModal(this.dataset.uid)"'
+        : 'style="cursor:default;"';
+      const suffix = opts.suffixText || "";
+      return '<div class="user-stack-row" ' + clickAttr + '>' +
+        '<img class="avatar-sm" src="' + av + '" />' +
+        '<div class="user-stack-info">' +
+        '<div class="user-stack-name">' + escapeHtml(opts.name) + suffix + '</div>' +
+        (tBadge ? '<div>' + tBadge + '</div>' : '') +
+        '</div></div>';
     }
 
     // --------- チュートリアルモーダル ---------
@@ -2068,13 +2068,12 @@
       document.getElementById("tutorialModalBackdrop").classList.add("hidden");
     }
 
-    // 初回アクセス時のみチュートリアルを自動表示
     if (!localStorage.getItem("va_tutorial_seen")) {
       localStorage.setItem("va_tutorial_seen", "1");
       setTimeout(openTutorialModal, 400);
     }
 
-    // --------- カスタムデッキ共有コード（圧縮エンコード・デコード） ---------
+    // --------- カスタムデッキ共有コード ---------
     async function encodeDeckCode(actorsArray, customArray) {
       const payload = JSON.stringify({ a: actorsArray, c: customArray });
       if (typeof CompressionStream !== "undefined") {
@@ -2126,7 +2125,7 @@
       try {
         const code = await encodeDeckCode(ordered, targetCustom);
         await navigator.clipboard.writeText(code);
-        alert(`カスタムデッキ共有コード（${ordered.length}枚）をクリップボードにコピーしました！`);
+        alert("カスタムデッキ共有コード（" + ordered.length + "枚）をクリップボードにコピーしました！");
       } catch (e) {
         const code = await encodeDeckCode(ordered, targetCustom);
         prompt("以下のコードをコピーして共有してください：", code);
@@ -2178,7 +2177,7 @@
           renderActorChecklist();
         }
         inp.value = "";
-        alert(`デッキを読み込みました！（合計 ${validSelected.size}枚 / うち一時カード ${validCustoms.length}枚）`);
+        alert("デッキを読み込みました！（合計 " + validSelected.size + "枚 / うち一時カード " + validCustoms.length + "枚）");
       } catch (err) {
         alert(err.message || "コードの読み込みに失敗しました。");
       }
@@ -2191,7 +2190,7 @@
       const code = await encodeDeckCode(actors, customs);
       try {
         await navigator.clipboard.writeText(code);
-        alert(`この部屋のデッキ共有コード（${actors.length}枚）をコピーしました！`);
+        alert("この部屋のデッキ共有コード（" + actors.length + "枚）をコピーしました！");
       } catch (e) {
         prompt("以下のコードをコピーして共有してください：", code);
       }
@@ -2208,20 +2207,16 @@
       banner.classList.remove("hidden");
       listEl.innerHTML = activeGhostEvents.map(ev => {
         const expDisp = ev.expires_at ? ev.expires_at.replace("T", " ") : "";
-        return `
-          <div class="event-banner-item">
-            <div style="min-width:0; flex:1;">
-              <div style="font-weight:bold; font-size:0.9rem;">⚔️ ${escapeHtml(ev.title)}</div>
-              <div style="font-size:0.75rem; color:#e0e7ff; margin-top:2px;">
-                ボス: <strong>${escapeHtml(ev.boss_name)}</strong> ／
-                撃破報酬: <strong>🏅 ${escapeHtml(ev.reward_title)}</strong> ／
-                期限: ${escapeHtml(expDisp)} まで
-              </div>
-            </div>
-            <button type="button" class="btn btn-accent btn-sm" style="width:auto;"
-              onclick="challengeGhostEvent('${escapeHtml(ev.event_id)}')">🔥 挑む</button>
-          </div>
-        `;
+        return '<div class="event-banner-item">' +
+          '<div style="min-width:0; flex:1;">' +
+          '<div style="font-weight:bold; font-size:0.9rem;">⚔️ ' + escapeHtml(ev.title) + '</div>' +
+          '<div style="font-size:0.75rem; color:#e0e7ff; margin-top:2px;">' +
+          'ボス: <strong>' + escapeHtml(ev.boss_name) + '</strong> ／ ' +
+          '撃破報酬: <strong>🏅 ' + escapeHtml(ev.reward_title) + '</strong> ／ ' +
+          '期限: ' + escapeHtml(expDisp) + ' まで' +
+          '</div></div>' +
+          '<button type="button" class="btn btn-accent btn-sm" style="width:auto;" data-evid="' + escapeHtml(ev.event_id) + '" onclick="challengeGhostEvent(this.dataset.evid)">🔥 挑む</button>' +
+          '</div>';
       }).join("");
     }
 
@@ -2244,8 +2239,8 @@
         playerName: pName,
         avatar: savedAvatar,
         settings: {
-          roomName: `【挑戦】${ev.title}`.slice(0, 40),
-          roomDesc: `期間限定イベント「${ev.boss_name}」討伐戦！`,
+          roomName: ("【挑戦】" + ev.title).slice(0, 40),
+          roomDesc: "期間限定イベント「" + ev.boss_name + "」討伐戦！",
           endlessMode: false,
           declareMode: false,
           startHandSize: 5,
@@ -2279,7 +2274,7 @@
         playerName: pName,
         avatar: savedAvatar,
         settings: {
-          roomName: `${pName} vs 自分の再現AI`,
+          roomName: pName + " vs 自分の再現AI",
           roomDesc: "自分の過去の宣言アニメ・プレイスタイルを学習したゴーストAIとの練習戦（※対人戦ではないため対戦数・優勝数はカウントされません）",
           endlessMode: false,
           declareMode: false,
@@ -2288,7 +2283,7 @@
           selectedActors: orderedSelectedActors.length >= 4 ? orderedSelectedActors : allActorsMaster.slice(0, 220),
           customActors: customActorsList.slice(),
           aiList: [{
-            name: `👻 ${pName}(再現AI)`,
+            name: "👻 " + pName + "(再現AI)",
             pct: 90,
             ghostTargetId: clientId
           }]
@@ -2309,7 +2304,7 @@
     function openUserProfileModal(targetClientId) {
       if (!targetClientId || targetClientId.startsWith("ai_")) return;
       document.getElementById("pmHeaderTitle").textContent = "プロフィール読み込み中...";
-      document.getElementById("profileModalBody").innerHTML = `<div style="padding:20px;text-align:center;">読み込み中...</div>`;
+      document.getElementById("profileModalBody").innerHTML = '<div style="padding:20px;text-align:center;">読み込み中...</div>';
       document.getElementById("profileModalBackdrop").classList.remove("hidden");
       sendSafe({ action: "GET_USER_PROFILE", targetClientId });
     }
@@ -2346,15 +2341,16 @@
       const equippedLabel = activeViewedProfile.equippedTitle || "";
 
       const tabs = [
-        { key: "anime", label: `🎬 アニメ系 (${(catalog.anime || []).length})` },
-        { key: "actor", label: `🎙️ 声優系 (${(catalog.actor || []).length})` },
-        { key: "matchWin", label: `🏆 対戦・優勝 (${(catalog.matchWin || []).length})` },
-        { key: "special", label: `👑 大会・イベント (${(catalog.special || []).length})` },
+        { key: "anime", label: "🎬 アニメ系 (" + (catalog.anime || []).length + ")" },
+        { key: "actor", label: "🎙️ 声優系 (" + (catalog.actor || []).length + ")" },
+        { key: "matchWin", label: "🏆 対戦・優勝 (" + (catalog.matchWin || []).length + ")" },
+        { key: "special", label: "👑 大会・イベント (" + (catalog.special || []).length + ")" }
       ];
 
-      const tabsHtml = tabs.map(t =>
-        `<button type="button" class="catalog-tab-btn ${currentCatalogTab === t.key ? "active" : ""}" onclick="setCatalogTab('${t.key}')">${t.label}</button>`
-      ).join("");
+      const tabsHtml = tabs.map(t => {
+        const cls = currentCatalogTab === t.key ? "catalog-tab-btn active" : "catalog-tab-btn";
+        return '<button type="button" class="' + cls + '" onclick="setCatalogTab(\'' + t.key + '\')">' + t.label + '</button>';
+      }).join("");
 
       const rawItems = catalog[currentCatalogTab] || [];
       const q = catalogSearchQuery.trim().toLowerCase();
@@ -2364,172 +2360,147 @@
 
       let listHtml = "";
       if (filtered.length === 0) {
-        listHtml = `<div style="padding:10px;color:var(--muted);font-size:0.8rem;text-align:center;">該当する称号データがありません（対戦でアニメや声優を使うと進捗が表示されます）</div>`;
+        listHtml = '<div style="padding:10px;color:var(--muted);font-size:0.8rem;text-align:center;">該当する称号データがありません（対戦でアニメや声優を使うと進捗が表示されます）</div>';
       } else {
         listHtml = filtered.slice(0, 80).map(it => {
           const pct = Math.min(100, Math.round((it.current / Math.max(1, it.target)) * 100));
           const badgeHtml = renderTitleBadge(it.label, it.color);
           const statusTxt = it.unlocked
-            ? `<span style="color:var(--success);font-weight:bold;">✅ 獲得済 (${it.current}/${it.target})</span>`
-            : `<span style="color:var(--muted);">🔒 未獲得 (${it.current}/${it.target})</span>`;
+            ? '<span style="color:var(--success);font-weight:bold;">✅ 獲得済 (' + it.current + '/' + it.target + ')</span>'
+            : '<span style="color:var(--muted);">🔒 未獲得 (' + it.current + '/' + it.target + ')</span>';
 
           let actionBtn = "";
           if (isSelf && it.unlocked) {
             if (equippedLabel === it.label) {
-              actionBtn = `<button type="button" class="btn btn-outline btn-xs" onclick="equipTitleDirectly('')">外す</button>`;
+              actionBtn = '<button type="button" class="btn btn-outline btn-xs" onclick="equipTitleDirectly(\'\')">外す</button>';
             } else {
-              actionBtn = `<button type="button" class="btn btn-primary btn-xs" style="width:auto;" onclick="equipTitleDirectly('${escapeHtml(it.label)}')">装備する</button>`;
+              actionBtn = '<button type="button" class="btn btn-primary btn-xs" style="width:auto;" data-tlabel="' + escapeHtml(it.label) + '" onclick="equipTitleDirectly(this.dataset.tlabel)">装備する</button>';
             }
           }
           if (isGM && currentCatalogTab === "special") {
-            actionBtn += ` <button type="button" class="btn btn-danger btn-xs" onclick="gmRevokeTitle('${escapeHtml(activeViewedProfile.clientId)}','${escapeHtml(it.id)}')">剥奪</button>`;
+            actionBtn += ' <button type="button" class="btn btn-danger btn-xs" data-uid="' + escapeHtml(activeViewedProfile.clientId) + '" data-tid="' + escapeHtml(it.id) + '" onclick="gmRevokeTitle(this.dataset.uid, this.dataset.tid)">剥奪</button>';
           }
 
-          return `
-            <div class="catalog-item ${it.unlocked ? "unlocked" : ""}">
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-                <div>${badgeHtml}</div>
-                <div style="display:flex;align-items:center;gap:6px;">${statusTxt}${actionBtn}</div>
-              </div>
-              <div style="font-size:0.74rem;color:#475569;margin-top:3px;">条件: ${escapeHtml(it.desc)}</div>
-              <div class="progress-bar-bg">
-                <div class="progress-bar-fill ${it.unlocked ? "done" : ""}" style="width:${pct}%;"></div>
-              </div>
-            </div>
-          `;
+          return '<div class="catalog-item ' + (it.unlocked ? "unlocked" : "") + '">' +
+            '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
+            '<div>' + badgeHtml + '</div>' +
+            '<div style="display:flex;align-items:center;gap:6px;">' + statusTxt + actionBtn + '</div>' +
+            '</div>' +
+            '<div style="font-size:0.74rem;color:#475569;margin-top:3px;">条件: ' + escapeHtml(it.desc) + '</div>' +
+            '<div class="progress-bar-bg"><div class="progress-bar-fill ' + (it.unlocked ? "done" : "") + '" style="width:' + pct + '%;"></div></div>' +
+            '</div>';
         }).join("");
       }
 
-      container.innerHTML = `
-        <div class="catalog-tabs">${tabsHtml}</div>
-        <input type="text" value="${escapeHtml(catalogSearchQuery)}" placeholder="🔍 称号名・作品名・声優名で検索..."
-          oninput="onCatalogSearchInput(this.value)" style="padding:6px 8px;font-size:0.82rem;" />
-        <div class="catalog-list">${listHtml}</div>
-      `;
+      container.innerHTML = '<div class="catalog-tabs">' + tabsHtml + '</div>' +
+        '<input type="text" value="' + escapeHtml(catalogSearchQuery) + '" placeholder="🔍 称号名・作品名・声優名で検索..." oninput="onCatalogSearchInput(this.value)" style="padding:6px 8px;font-size:0.82rem;" />' +
+        '<div class="catalog-list">' + listHtml + '</div>';
     }
 
     function renderProfileModalContent(prof, isSelf) {
       activeViewedProfile = prof;
       const titleEl = document.getElementById("pmHeaderTitle");
       const bodyEl = document.getElementById("profileModalBody");
-      const shortId = prof.clientId ? `#${prof.clientId.slice(-4)}` : "";
-      titleEl.textContent = `${prof.name} ${shortId}`;
+      const shortId = prof.clientId ? "#" + prof.clientId.slice(-4) : "";
+      titleEl.textContent = prof.name + " " + shortId;
 
       const av = getAvatarSrc(isSelf ? savedAvatar : prof.avatar, false);
       const st = prof.stats || {};
       const eqBadge = prof.equippedTitle
         ? renderTitleBadge(prof.equippedTitle, prof.equippedColor || "gold")
-        : `<span style="font-size:0.78rem;color:var(--muted);">称号未装備</span>`;
+        : '<span style="font-size:0.78rem;color:var(--muted);">称号未装備</span>';
 
       const topAnimesHtml = (st.topAnimes && st.topAnimes.length > 0)
-        ? st.topAnimes.map((a, i) => `<div>${i + 1}. <strong>${escapeHtml(a.name)}</strong>（${a.count}回）</div>`).join("")
-        : `<div style="color:var(--muted);">まだ履歴がありません</div>`;
+        ? st.topAnimes.map((a, i) => '<div>' + (i + 1) + '. <strong>' + escapeHtml(a.name) + '</strong>（' + a.count + '回）</div>').join("")
+        : '<div style="color:var(--muted);">まだ履歴がありません</div>';
 
       const topActorsHtml = (st.topActors && st.topActors.length > 0)
-        ? st.topActors.map((a, i) => `<div>${i + 1}. <strong>${escapeHtml(a.name)}</strong>（${a.count}回）</div>`).join("")
-        : `<div style="color:var(--muted);">まだ履歴がありません</div>`;
+        ? st.topActors.map((a, i) => '<div>' + (i + 1) + '. <strong>' + escapeHtml(a.name) + '</strong>（' + a.count + '回）</div>').join("")
+        : '<div style="color:var(--muted);">まだ履歴がありません</div>';
 
-      let html = `
-        <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
-          <img src="${av}" class="avatar-preview" />
-          <div style="min-width:0; flex:1;">
-            <div style="font-size:1.05rem; font-weight:bold; word-break:break-word;">${escapeHtml(prof.name)} <span style="font-size:0.78rem;color:var(--muted);">${shortId}</span></div>
-            <div style="margin-top:4px;">${eqBadge}</div>
-          </div>
-        </div>
-      `;
+      let html = '<div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">' +
+        '<img src="' + av + '" class="avatar-preview" />' +
+        '<div style="min-width:0; flex:1;">' +
+        '<div style="font-size:1.05rem; font-weight:bold; word-break:break-word;">' + escapeHtml(prof.name) + ' <span style="font-size:0.78rem;color:var(--muted);">' + shortId + '</span></div>' +
+        '<div style="margin-top:4px;">' + eqBadge + '</div>' +
+        '</div></div>';
 
       if (isSelf) {
-        html += `
-          <div class="replay-section-box">
-            <div class="form-row" style="margin-bottom:6px;">
-              <label>自己紹介・所属（最大80文字：現役生/卒業生/推し声優など）</label>
-              <input type="text" id="pmBioInput" maxlength="80" value="${escapeHtml(prof.bio || "")}" placeholder="例: 現役生です！ラブライブとジャンプ作品が好きです" />
-            </div>
-            <button type="button" class="btn btn-primary btn-sm" onclick="saveMyProfileDetails()">💾 自己紹介を保存</button>
-          </div>
-        `;
+        html += '<div class="replay-section-box">' +
+          '<div class="form-row" style="margin-bottom:6px;">' +
+          '<label>自己紹介・所属（最大80文字：現役生/卒業生/推し声優など）</label>' +
+          '<input type="text" id="pmBioInput" maxlength="80" value="' + escapeHtml(prof.bio || "") + '" placeholder="例: 現役生です！ラブライブとジャンプ作品が好きです" />' +
+          '</div>' +
+          '<button type="button" class="btn btn-primary btn-sm" onclick="saveMyProfileDetails()">💾 自己紹介を保存</button>' +
+          '</div>';
       } else {
-        html += `
-          <div class="replay-section-box">
-            <div style="font-size:0.78rem;font-weight:bold;color:var(--muted);margin-bottom:4px;">自己紹介</div>
-            <div style="font-size:0.88rem;word-break:break-word;">${escapeHtml(prof.bio || "（自己紹介はまだ設定されていません）")}</div>
-          </div>
-        `;
+        html += '<div class="replay-section-box">' +
+          '<div style="font-size:0.78rem;font-weight:bold;color:var(--muted);margin-bottom:4px;">自己紹介</div>' +
+          '<div style="font-size:0.88rem;word-break:break-word;">' + escapeHtml(prof.bio || "（自己紹介はまだ設定されていません）") + '</div>' +
+          '</div>';
       }
 
-      html += `
-        <div class="replay-sub-title">📊 対人戦績サマリー <span style="font-size:0.72rem;font-weight:normal;color:var(--muted);">※AIのみとの対戦は除外</span></div>
-        <div class="stat-grid-4">
-          <div class="stat-box"><div class="num">${st.matches || 0}</div><div class="lbl">対人対戦数</div></div>
-          <div class="stat-box"><div class="num">${st.wins || 0}</div><div class="lbl">1位獲得</div></div>
-          <div class="stat-box"><div class="num">${st.winRate || 0}%</div><div class="lbl">1位率</div></div>
-          <div class="stat-box"><div class="num">${st.avgRank || "-"}</div><div class="lbl">平均順位</div></div>
-        </div>
-        <div class="grid-2" style="margin-bottom:10px;">
-          <div class="replay-section-box" style="margin-bottom:0;font-size:0.8rem;">
-            <div class="replay-sub-title">🎬 よく宣言するアニメ TOP5</div>
-            ${topAnimesHtml}
-          </div>
-          <div class="replay-section-box" style="margin-bottom:0;font-size:0.8rem;">
-            <div class="replay-sub-title">🎙️ よく使う声優カード TOP5</div>
-            ${topActorsHtml}
-          </div>
-        </div>
-      `;
+      html += '<div class="replay-sub-title">📊 対人戦績サマリー <span style="font-size:0.72rem;font-weight:normal;color:var(--muted);">※AIのみとの対戦は除外</span></div>' +
+        '<div class="stat-grid-4">' +
+        '<div class="stat-box"><div class="num">' + (st.matches || 0) + '</div><div class="lbl">対人対戦数</div></div>' +
+        '<div class="stat-box"><div class="num">' + (st.wins || 0) + '</div><div class="lbl">1位獲得</div></div>' +
+        '<div class="stat-box"><div class="num">' + (st.winRate || 0) + '%</div><div class="lbl">1位率</div></div>' +
+        '<div class="stat-box"><div class="num">' + (st.avgRank || "-") + '</div><div class="lbl">平均順位</div></div>' +
+        '</div>' +
+        '<div class="grid-2" style="margin-bottom:10px;">' +
+        '<div class="replay-section-box" style="margin-bottom:0;font-size:0.8rem;">' +
+        '<div class="replay-sub-title">🎬 よく宣言するアニメ TOP5</div>' + topAnimesHtml +
+        '</div>' +
+        '<div class="replay-section-box" style="margin-bottom:0;font-size:0.8rem;">' +
+        '<div class="replay-sub-title">🎙️ よく使う声優カード TOP5</div>' + topActorsHtml +
+        '</div></div>';
 
-      // ジャンル別称号一覧＆進捗セクション
-      html += `
-        <div class="replay-section-box">
-          <div class="replay-sub-title">🏅 称号一覧＆獲得進捗（緑→青→銀→金→赤の5段階）</div>
-          <div id="pmTitleCatalogContainer"></div>
-        </div>
-      `;
+      html += '<div class="replay-section-box">' +
+        '<div class="replay-sub-title">🏅 称号一覧＆獲得進捗（緑→青→銀→金→赤の5段階）</div>' +
+        '<div id="pmTitleCatalogContainer"></div>' +
+        '</div>';
 
-      // 自分の画面のみ：引き継ぎコード設定（案A：ここにGMキーを入力するとステルスGM認証）
       if (isSelf) {
-        html += `
-          <div class="replay-section-box" style="margin-bottom:0;">
-            <div class="replay-sub-title">🔑 端末間データ引き継ぎコード（戦績・称号の復元用）</div>
-            <div class="inline-add-row" style="margin-bottom:6px;">
-              <input type="text" id="pmTransferCodeInput" value="${escapeHtml(prof.transferCode || "")}" placeholder="任意の合言葉を設定（4〜32文字）" />
-              <button type="button" class="btn btn-outline btn-xs" onclick="saveTransferCode()">登録</button>
-            </div>
-            <div class="inline-add-row">
-              <input type="text" id="pmRecoverCodeInput" placeholder="別端末で登録した合言葉を入力して復元" />
-              <button type="button" class="btn btn-outline btn-xs" onclick="recoverByTransferCode()">復元</button>
-            </div>
-          </div>
-        `;
+        html += '<div class="replay-section-box" style="margin-bottom:0;">' +
+          '<div class="replay-sub-title">🔑 端末間データ引き継ぎコード（戦績・称号の復元用）</div>' +
+          '<div class="inline-add-row" style="margin-bottom:6px;">' +
+          '<input type="text" id="pmTransferCodeInput" value="' + escapeHtml(prof.transferCode || "") + '" placeholder="任意の合言葉を設定（4〜32文字）" />' +
+          '<button type="button" class="btn btn-outline btn-xs" onclick="saveTransferCode()">登録</button>' +
+          '</div>' +
+          '<div class="inline-add-row">' +
+          '<input type="text" id="pmRecoverCodeInput" placeholder="別端末で登録した合言葉を入力して復元" />' +
+          '<button type="button" class="btn btn-outline btn-xs" onclick="recoverByTransferCode()">復元</button>' +
+          '</div></div>';
       }
 
-      // GM権限でログイン中の場合のみ表示：大会実績称号の授与パネル
       if (isGM) {
-        html += `
-          <div class="gm-box">
-            <div style="font-weight:bold;font-size:0.86rem;color:#92400e;margin-bottom:6px;">👑 GM権限：大会実績称号を授与する</div>
-            <div class="inline-add-row" style="margin-bottom:6px;">
-              <input type="text" id="gmGrantTitleLabel" placeholder="例: 2026年大会 優勝 / 準優勝" maxlength="24" />
-              <select id="gmGrantTitleColor" style="width:auto;">
-                <option value="red">赤バッジ(最高)</option>
-                <option value="gold">金バッジ</option>
-                <option value="silver">銀バッジ</option>
-                <option value="blue">青バッジ</option>
-                <option value="green">緑バッジ</option>
-              </select>
-              <button type="button" class="btn btn-accent btn-xs" style="width:auto;" onclick="gmGrantTitle('${escapeHtml(prof.clientId)}')">授与</button>
-            </div>
-            <div style="display:flex;gap:4px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-outline btn-xs" onclick="document.getElementById('gmGrantTitleLabel').value='2026年大会 優勝'">2026年大会 優勝</button>
-              <button type="button" class="btn btn-outline btn-xs" onclick="document.getElementById('gmGrantTitleLabel').value='2026年大会 準優勝'">2026年大会 準優勝</button>
-              <button type="button" class="btn btn-outline btn-xs" onclick="document.getElementById('gmGrantTitleLabel').value='2025年大会 優勝'">2025年大会 優勝</button>
-            </div>
-          </div>
-        `;
+        html += '<div class="gm-box">' +
+          '<div style="font-weight:bold;font-size:0.86rem;color:#92400e;margin-bottom:6px;">👑 GM権限：大会実績称号を授与する</div>' +
+          '<div class="inline-add-row" style="margin-bottom:6px;">' +
+          '<input type="text" id="gmGrantTitleLabel" placeholder="例: 2026年大会 優勝 / 準優勝" maxlength="24" />' +
+          '<select id="gmGrantTitleColor" style="width:auto;">' +
+          '<option value="red">赤バッジ(最高)</option>' +
+          '<option value="gold">金バッジ</option>' +
+          '<option value="silver">銀バッジ</option>' +
+          '<option value="blue">青バッジ</option>' +
+          '<option value="green">緑バッジ</option>' +
+          '</select>' +
+          '<button type="button" class="btn btn-accent btn-xs" style="width:auto;" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmGrantTitle(this.dataset.uid)">授与</button>' +
+          '</div>' +
+          '<div style="display:flex;gap:4px;flex-wrap:wrap;">' +
+          '<button type="button" class="btn btn-outline btn-xs" onclick="setGmPresetTitle(\'2026年大会 優勝\')">2026年大会 優勝</button>' +
+          '<button type="button" class="btn btn-outline btn-xs" onclick="setGmPresetTitle(\'2026年大会 準優勝\')">2026年大会 準優勝</button>' +
+          '<button type="button" class="btn btn-outline btn-xs" onclick="setGmPresetTitle(\'2025年大会 優勝\')">2025年大会 優勝</button>' +
+          '</div></div>';
       }
 
       bodyEl.innerHTML = html;
       renderTitleCatalogSection();
+    }
+
+    function setGmPresetTitle(val) {
+      const inp = document.getElementById("gmGrantTitleLabel");
+      if (inp) inp.value = val;
     }
 
     function saveMyProfileDetails() {
@@ -2547,7 +2518,6 @@
     function saveTransferCode() {
       const code = document.getElementById("pmTransferCodeInput").value.trim();
       if (!code) return;
-      // 案A：入力されたコードをローカルにも保存しておき、GMキーだった場合は次回接続時も自動認証
       savedGmKey = code;
       localStorage.setItem("va_gm_secret_key", code);
       sendSafe({ action: "SET_TRANSFER_CODE", code });
@@ -2596,76 +2566,70 @@
     function renderGmAdminConsole(users, events, gmMessages) {
       const bodyEl = document.getElementById("gmAdminModalBody");
       const userOpts = (users || []).map(u => {
-        const shortId = u.client_id ? `#${u.client_id.slice(-4)}` : "";
-        return `<option value="${escapeHtml(u.client_id)}" data-name="${escapeHtml(u.name)}">${escapeHtml(u.name)} ${shortId}（学習: ${u.total_turns}T / ${u.matches}戦）</option>`;
+        const shortId = u.client_id ? "#" + u.client_id.slice(-4) : "";
+        return '<option value="' + escapeHtml(u.client_id) + '" data-name="' + escapeHtml(u.name) + '">' + escapeHtml(u.name) + ' ' + shortId + '（学習: ' + u.total_turns + 'T / ' + u.matches + '戦）</option>';
       }).join("");
 
       const defaultExp = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString().slice(0, 16);
 
       const evListHtml = (events && events.length > 0)
-        ? events.map(ev => `
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px;border:1px solid #cbd5e1;border-radius:6px;margin-bottom:6px;background:#f8fafc;">
-              <div style="font-size:0.8rem;min-width:0;flex:1;">
-                <strong>🔥 ${escapeHtml(ev.title)}</strong><br>
-                ボス: ${escapeHtml(ev.boss_name)} ／ 報酬: ${escapeHtml(ev.reward_title)} ／ 期限: ${escapeHtml(ev.expires_at)}
-              </div>
-              <button type="button" class="btn btn-danger btn-xs" onclick="gmDeleteGhostEvent('${escapeHtml(ev.event_id)}')">終了</button>
-            </div>
-          `).join("")
-        : `<div style="font-size:0.8rem;color:var(--muted);">現在公開中のイベントはありません</div>`;
+        ? events.map(ev =>
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px;border:1px solid #cbd5e1;border-radius:6px;margin-bottom:6px;background:#f8fafc;">' +
+          '<div style="font-size:0.8rem;min-width:0;flex:1;">' +
+          '<strong>🔥 ' + escapeHtml(ev.title) + '</strong><br>' +
+          'ボス: ' + escapeHtml(ev.boss_name) + ' ／ 報酬: ' + escapeHtml(ev.reward_title) + ' ／ 期限: ' + escapeHtml(ev.expires_at) +
+          '</div>' +
+          '<button type="button" class="btn btn-danger btn-xs" data-evid="' + escapeHtml(ev.event_id) + '" onclick="gmDeleteGhostEvent(this.dataset.evid)">終了</button>' +
+          '</div>'
+        ).join("")
+        : '<div style="font-size:0.8rem;color:var(--muted);">現在公開中のイベントはありません</div>';
 
       const msgListHtml = (gmMessages && gmMessages.length > 0)
-        ? gmMessages.map(m => `
-            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:8px;border:1px solid #e2e8f0;border-radius:6px;margin-bottom:6px;background:#fff;">
-              <div style="font-size:0.8rem;min-width:0;flex:1;word-break:break-word;">
-                <strong>📩 ${escapeHtml(m.sender_name)}</strong> <span style="color:var(--muted);font-size:0.72rem;">(${escapeHtml(m.created_at)})</span><br>
-                ${escapeHtml(m.body)}
-              </div>
-              <button type="button" class="btn btn-outline btn-xs" onclick="gmDeleteMessage('${escapeHtml(m.msg_id)}')">削除</button>
-            </div>
-          `).join("")
-        : `<div style="font-size:0.8rem;color:var(--muted);">@GM 宛てのメッセージはまだありません</div>`;
+        ? gmMessages.map(m =>
+          '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:8px;border:1px solid #e2e8f0;border-radius:6px;margin-bottom:6px;background:#fff;">' +
+          '<div style="font-size:0.8rem;min-width:0;flex:1;word-break:break-word;">' +
+          '<strong>📩 ' + escapeHtml(m.sender_name) + '</strong> <span style="color:var(--muted);font-size:0.72rem;">(' + escapeHtml(m.created_at) + ')</span><br>' +
+          escapeHtml(m.body) +
+          '</div>' +
+          '<button type="button" class="btn btn-outline btn-xs" data-mid="' + escapeHtml(m.msg_id) + '" onclick="gmDeleteMessage(this.dataset.mid)">削除</button>' +
+          '</div>'
+        ).join("")
+        : '<div style="font-size:0.8rem;color:var(--muted);">@GM 宛てのメッセージはまだありません</div>';
 
-      bodyEl.innerHTML = `
-        <div class="replay-section-box">
-          <div class="replay-sub-title">📩 @GM 宛て受信メッセージ（${(gmMessages || []).length}件）</div>
-          <div style="max-height:170px;overflow-y:auto;">${msgListHtml}</div>
-        </div>
-
-        <div class="replay-section-box">
-          <div class="replay-sub-title">🔥 期間限定イベント「〇〇（再現プレイヤー）を倒そう！」を作成・公開</div>
-          <div class="form-row">
-            <label>モデルにするプレイヤー（蓄積履歴からゴースト生成）</label>
-            <select id="gmEvTargetSelect" onchange="onGmEvTargetChange()">
-              ${userOpts}
-            </select>
-          </div>
-          <div class="form-row">
-            <label>イベントタイトル</label>
-            <input type="text" id="gmEvTitleInput" placeholder="例: 【期間限定】大会王者・〇〇(再現AI)を倒そう！" />
-          </div>
-          <div class="grid-2">
-            <div class="form-row">
-              <label>対戦時のボス表示名</label>
-              <input type="text" id="gmEvBossNameInput" placeholder="例: 👻 〇〇(再現AI)" />
-            </div>
-            <div class="form-row">
-              <label>撃破報酬称号</label>
-              <input type="text" id="gmEvRewardInput" placeholder="例: 〇〇(再現AI) 撃破" />
-            </div>
-          </div>
-          <div class="form-row">
-            <label>公開終了日時</label>
-            <input type="datetime-local" id="gmEvExpiresInput" value="${defaultExp}" />
-          </div>
-          <button type="button" class="btn btn-primary btn-sm" onclick="gmSaveGhostEvent()">🚀 イベントを公開する</button>
-        </div>
-
-        <div class="replay-section-box" style="margin-bottom:0;">
-          <div class="replay-sub-title">📋 現在開催中のイベント一覧</div>
-          ${evListHtml}
-        </div>
-      `;
+      bodyEl.innerHTML =
+        '<div class="replay-section-box">' +
+        '<div class="replay-sub-title">📩 @GM 宛て受信メッセージ（' + (gmMessages || []).length + '件）</div>' +
+        '<div style="max-height:170px;overflow-y:auto;">' + msgListHtml + '</div>' +
+        '</div>' +
+        '<div class="replay-section-box">' +
+        '<div class="replay-sub-title">🔥 期間限定イベント「〇〇（再現プレイヤー）を倒そう！」を作成・公開</div>' +
+        '<div class="form-row">' +
+        '<label>モデルにするプレイヤー（蓄積履歴からゴースト生成）</label>' +
+        '<select id="gmEvTargetSelect" onchange="onGmEvTargetChange()">' + userOpts + '</select>' +
+        '</div>' +
+        '<div class="form-row">' +
+        '<label>イベントタイトル</label>' +
+        '<input type="text" id="gmEvTitleInput" placeholder="例: 【期間限定】大会王者・〇〇(再現AI)を倒そう！" />' +
+        '</div>' +
+        '<div class="grid-2">' +
+        '<div class="form-row">' +
+        '<label>対戦時のボス表示名</label>' +
+        '<input type="text" id="gmEvBossNameInput" placeholder="例: 👻 〇〇(再現AI)" />' +
+        '</div>' +
+        '<div class="form-row">' +
+        '<label>撃破報酬称号</label>' +
+        '<input type="text" id="gmEvRewardInput" placeholder="例: 〇〇(再現AI) 撃破" />' +
+        '</div></div>' +
+        '<div class="form-row">' +
+        '<label>公開終了日時</label>' +
+        '<input type="datetime-local" id="gmEvExpiresInput" value="' + defaultExp + '" />' +
+        '</div>' +
+        '<button type="button" class="btn btn-primary btn-sm" onclick="gmSaveGhostEvent()">🚀 イベントを公開する</button>' +
+        '</div>' +
+        '<div class="replay-section-box" style="margin-bottom:0;">' +
+        '<div class="replay-sub-title">📋 現在開催中のイベント一覧</div>' +
+        evListHtml +
+        '</div>';
       onGmEvTargetChange();
     }
 
@@ -2674,9 +2638,9 @@
       if (!sel || sel.selectedIndex < 0) return;
       const opt = sel.options[sel.selectedIndex];
       const name = opt.dataset.name || "プレイヤー";
-      document.getElementById("gmEvTitleInput").value = `【期間限定】${name}（再現プレイヤー）を倒そう！`;
-      document.getElementById("gmEvBossNameInput").value = `👻 ${name}(再現AI)`;
-      document.getElementById("gmEvRewardInput").value = `${name}(再現AI) 撃破`;
+      document.getElementById("gmEvTitleInput").value = "【期間限定】" + name + "（再現プレイヤー）を倒そう！";
+      document.getElementById("gmEvBossNameInput").value = "👻 " + name + "(再現AI)";
+      document.getElementById("gmEvRewardInput").value = name + "(再現AI) 撃破";
     }
 
     function gmSaveGhostEvent() {
@@ -2775,30 +2739,29 @@
         return escapeHtml(text);
       }
 
-      const pattern = new RegExp(`(@(?:${names.map(escapeRegExp).join("|")}))`, "g");
+      const pattern = new RegExp("(@(?:" + names.map(escapeRegExp).join("|") + "))", "g");
       const parts = text.split(pattern);
       return parts.map(part => {
         if (part.startsWith("@") && nameSet.has(part.slice(1))) {
           const targetName = part.slice(1);
           const isMe = targetName === myName;
-          return `<span class="mention-pill ${isMe ? "mention-me" : ""}">${escapeHtml(part)}</span>`;
+          return '<span class="mention-pill ' + (isMe ? "mention-me" : "") + '">' + escapeHtml(part) + '</span>';
         }
         return escapeHtml(part);
       }).join("");
     }
 
-    function showToast({ title, titleColor = "#93c5fd", body, avatar = "", alertClass = "" }) {
+    function showToast(opts) {
       const container = document.getElementById("toastContainer");
       const toast = document.createElement("div");
-      toast.className = "toast-banner" + (alertClass ? " " + alertClass : "");
-      const av = getAvatarSrc(avatar, false);
-      toast.innerHTML = `
-        <img class="avatar-sm" src="${av}" style="width:34px;height:34px;" />
-        <div style="min-width:0; flex:1;">
-          <div style="font-size:0.72rem;color:${titleColor};font-weight:bold;">${title}</div>
-          <div style="font-size:0.84rem;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${body}</div>
-        </div>
-      `;
+      toast.className = "toast-banner" + (opts.alertClass ? " " + opts.alertClass : "");
+      const av = getAvatarSrc(opts.avatar, false);
+      toast.innerHTML =
+        '<img class="avatar-sm" src="' + av + '" style="width:34px;height:34px;" />' +
+        '<div style="min-width:0; flex:1;">' +
+        '<div style="font-size:0.72rem;color:' + (opts.titleColor || "#93c5fd") + ';font-weight:bold;">' + opts.title + '</div>' +
+        '<div style="font-size:0.84rem;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' + opts.body + '</div>' +
+        '</div>';
       container.appendChild(toast);
       setTimeout(() => {
         if (toast.parentNode) toast.parentNode.removeChild(toast);
@@ -2809,7 +2772,7 @@
       showToast({
         title: "🔔 ログイン通知",
         titleColor: "#93c5fd",
-        body: `${escapeHtml(name)} さんがアクセスしました`,
+        body: escapeHtml(name) + " さんがアクセスしました",
         avatar
       });
     }
@@ -2819,10 +2782,10 @@
       const isWhisper = Boolean(msgObj.toClientId);
       const mentioned = isMentionedToMe(msgObj.text);
       const imgCount = (msgObj.images || []).length;
-      const preview = msgObj.text ? escapeHtml(msgObj.text) : `📷 写真を${imgCount}枚送信しました`;
+      const preview = msgObj.text ? escapeHtml(msgObj.text) : "📷 写真を" + imgCount + "枚送信しました";
       if (isWhisper) {
         showToast({
-          title: `🔒 内緒メッセージ（${escapeHtml(msgObj.name)}）`,
+          title: "🔒 内緒メッセージ（" + escapeHtml(msgObj.name) + "）",
           titleColor: "#f0abfc",
           body: preview,
           avatar: msgObj.avatar,
@@ -2830,7 +2793,7 @@
         });
       } else if (mentioned) {
         showToast({
-          title: `📣 メンション通知（${escapeHtml(msgObj.name)}）`,
+          title: "📣 メンション通知（" + escapeHtml(msgObj.name) + "）",
           titleColor: "#93c5fd",
           body: preview,
           avatar: msgObj.avatar,
@@ -2838,7 +2801,7 @@
         });
       } else {
         showToast({
-          title: `💬 ${channelLabel}（${escapeHtml(msgObj.name)}）`,
+          title: "💬 " + channelLabel + "（" + escapeHtml(msgObj.name) + "）",
           titleColor: "#86efac",
           body: preview,
           avatar: msgObj.avatar
@@ -2913,10 +2876,10 @@
       const homeSel = document.getElementById("homeChatTargetSelect");
       if (homeSel) {
         const prev = homeSel.value;
-        const opts = [`<option value="">🌐 全員に公開</option>`];
+        const opts = ['<option value="">🌐 全員に公開</option>'];
         onlineUsersList.forEach(u => {
           if (u.id !== clientId) {
-            opts.push(`<option value="${escapeHtml(u.id)}" data-name="${escapeHtml(u.name)}">🔒 ${escapeHtml(u.name)} へ内緒</option>`);
+            opts.push('<option value="' + escapeHtml(u.id) + '" data-name="' + escapeHtml(u.name) + '">🔒 ' + escapeHtml(u.name) + ' へ内緒</option>');
           }
         });
         homeSel.innerHTML = opts.join("");
@@ -2927,11 +2890,11 @@
         const sel = document.getElementById(selId);
         if (!sel) return;
         const prev = sel.value;
-        const opts = [`<option value="">🏠 ルーム全員に公開</option>`];
+        const opts = ['<option value="">🏠 ルーム全員に公開</option>'];
         if (state && state.lobbyHumans) {
           state.lobbyHumans.forEach(h => {
             if (h.id !== clientId) {
-              opts.push(`<option value="${escapeHtml(h.id)}" data-name="${escapeHtml(h.name)}">🔒 ${escapeHtml(h.name)} へ内緒</option>`);
+              opts.push('<option value="' + escapeHtml(h.id) + '" data-name="' + escapeHtml(h.name) + '">🔒 ' + escapeHtml(h.name) + ' へ内緒</option>');
             }
           });
         }
@@ -2993,15 +2956,10 @@
       const parts = mentionState.candidates.map((c, idx) => {
         const activeCls = idx === mentionState.selectedIndex ? "active" : "";
         const av = getAvatarSrc(c.avatar, false);
-        return `
-          <div class="mention-item ${activeCls}" onmousedown="event.preventDefault(); applyMentionSelection(${idx})">
-            <span class="user-inline">
-              <img class="avatar-sm" src="${av}" />
-              <strong>@${escapeHtml(c.name)}</strong>
-            </span>
-            <span style="font-size:0.74rem;color:var(--muted);">${escapeHtml(c.status)}</span>
-          </div>
-        `;
+        return '<div class="mention-item ' + activeCls + '" onmousedown="event.preventDefault(); applyMentionSelection(' + idx + ')">' +
+          '<span class="user-inline"><img class="avatar-sm" src="' + av + '" /><strong>@' + escapeHtml(c.name) + '</strong></span>' +
+          '<span style="font-size:0.74rem;color:var(--muted);">' + escapeHtml(c.status) + '</span>' +
+          '</div>';
       });
       popupEl.innerHTML = parts.join("");
       popupEl.classList.remove("hidden");
@@ -3040,7 +2998,7 @@
       const cursorPos = inp.selectionStart ?? inp.value.length;
       const before = inp.value.slice(0, mentionState.atStartPos);
       const after = inp.value.slice(cursorPos);
-      const inserted = `@${candidate.name} `;
+      const inserted = "@" + candidate.name + " ";
       inp.value = before + inserted + after;
       const newCursor = before.length + inserted.length;
       inp.focus();
@@ -3085,7 +3043,7 @@
       const myHostedRoom = latestRoomsList.find(r => r.hostId === clientId);
       if (myHostedRoom) {
         btn.disabled = true;
-        btn.textContent = `すでにルームを作成済みです`;
+        btn.textContent = "すでにルームを作成済みです";
       } else {
         btn.disabled = false;
         btn.textContent = "ルームを作成する";
@@ -3099,45 +3057,40 @@
       document.getElementById("roomCountSpan").textContent = latestRoomsList.length;
       const container = document.getElementById("roomListContainer");
       if (latestRoomsList.length === 0) {
-        container.innerHTML = `
-          <div style="text-align:center;padding:24px 12px;color:var(--muted);background:#f8fafc;border:1px dashed var(--border);border-radius:8px;font-size:0.85rem;">
-            現在公開されている部屋はありません。<br>新しいルームを作成してください！
-          </div>`;
+        container.innerHTML = '<div style="text-align:center;padding:24px 12px;color:var(--muted);background:#f8fafc;border:1px dashed var(--border);border-radius:8px;font-size:0.85rem;">現在公開されている部屋はありません。<br>新しいルームを作成してください！</div>';
         return;
       }
 
       const parts = latestRoomsList.map(r => {
-        let phaseBadge = `<span class="phase-badge phase-lobby">🟢 待機中</span>`;
+        let phaseBadge = '<span class="phase-badge phase-lobby">🟢 待機中</span>';
         let btnLabel = "🚪 この部屋に参加する";
         let btnClass = "btn btn-accent btn-sm";
         if (r.phase === "PLAYING") {
-          phaseBadge = `<span class="phase-badge phase-playing">🔥 第${r.matchCount}戦 対戦中</span>`;
+          phaseBadge = '<span class="phase-badge phase-playing">🔥 第' + r.matchCount + '戦 対戦中</span>';
           btnLabel = "👀 途中参加する（観戦→次戦から参戦）";
           btnClass = "btn btn-primary btn-sm";
         } else if (r.phase === "RESULT") {
-          phaseBadge = `<span class="phase-badge phase-result">🏁 結果画面</span>`;
+          phaseBadge = '<span class="phase-badge phase-result">🏁 結果画面</span>';
           btnLabel = "🚪 参加する（次戦から参戦）";
           btnClass = "btn btn-primary btn-sm";
         }
 
         const modeTxt = r.endlessMode ? "エンドレス" : "通常";
         const judgeTxt = r.declareMode ? "宣言モード" : "選択モード";
-        const customTxt = r.customActorCount > 0 ? ` / 一時+${r.customActorCount}` : "";
-        const evBadge = r.eventTitle ? `<span class="title-badge title-red">🔥 ${escapeHtml(r.eventTitle)}</span>` : "";
-        const descHtml = r.roomDesc ? `<div class="room-card-desc">${escapeHtml(r.roomDesc)}</div>` : "";
-        return `
-          <div class="room-card">
-            <div class="room-card-header">
-              <div class="room-card-title">🏠 ${escapeHtml(r.roomName)} ${evBadge}</div>
-              ${phaseBadge}
-            </div>
-            ${descHtml}
-            <div class="room-card-meta">
-              <span>👑 ホスト: <strong>${escapeHtml(r.hostName)}</strong> ／ 人間 ${r.humanCount}人 + AI ${r.aiCount}人 ／ ${modeTxt}・${judgeTxt}（${r.actorCount}枚${customTxt}）</span>
-            </div>
-            <button type="button" class="${btnClass}" style="width:100%;" onclick="joinRoomById('${escapeHtml(r.roomId)}')">${btnLabel}</button>
-          </div>
-        `;
+        const customTxt = r.customActorCount > 0 ? " / 一時+" + r.customActorCount : "";
+        const evBadge = r.eventTitle ? '<span class="title-badge title-red">🔥 ' + escapeHtml(r.eventTitle) + '</span>' : "";
+        const descHtml = r.roomDesc ? '<div class="room-card-desc">' + escapeHtml(r.roomDesc) + '</div>' : "";
+        return '<div class="room-card">' +
+          '<div class="room-card-header">' +
+          '<div class="room-card-title">🏠 ' + escapeHtml(r.roomName) + ' ' + evBadge + '</div>' +
+          phaseBadge +
+          '</div>' +
+          descHtml +
+          '<div class="room-card-meta">' +
+          '<span>👑 ホスト: <strong>' + escapeHtml(r.hostName) + '</strong> ／ 人間 ' + r.humanCount + '人 + AI ' + r.aiCount + '人 ／ ' + modeTxt + '・' + judgeTxt + '（' + r.actorCount + '枚' + customTxt + '）</span>' +
+          '</div>' +
+          '<button type="button" class="' + btnClass + '" style="width:100%;" data-rid="' + escapeHtml(r.roomId) + '" onclick="joinRoomById(this.dataset.rid)">' + btnLabel + '</button>' +
+          '</div>';
       });
       container.innerHTML = parts.join("");
     }
@@ -3217,12 +3170,9 @@
         container.innerHTML = "";
         return;
       }
-      const parts = customActorsList.map((name, idx) => `
-        <span class="custom-chip">
-          <span>${escapeHtml(name)}</span>
-          <button type="button" title="削除" onclick="removeCustomActor(${idx})">×</button>
-        </span>
-      `);
+      const parts = customActorsList.map((name, idx) =>
+        '<span class="custom-chip"><span>' + escapeHtml(name) + '</span><button type="button" title="削除" onclick="removeCustomActor(' + idx + ')">×</button></span>'
+      );
       container.innerHTML = parts.join("");
     }
 
@@ -3263,7 +3213,7 @@
       renderCustomActorChips();
       updateMaxActorCount();
       renderActorChecklist();
-      alert(`反映しました！（既存リスト一致: ${existingMatched}名 / 一時カード作成: ${tempCreated}枚）`);
+      alert("反映しました！（既存リスト一致: " + existingMatched + "名 / 一時カード作成: " + tempCreated + "枚）");
     }
 
     function getFilteredActors() {
@@ -3323,23 +3273,23 @@
       document.getElementById("selectedActorCountSpan").textContent = selectedActorSet.size;
 
       if (filtered.length === 0) {
-        container.innerHTML = `<div style="padding:8px;color:var(--muted);font-size:0.82rem;">該当する声優・作品が見つかりません</div>`;
+        container.innerHTML = '<div style="padding:8px;color:var(--muted);font-size:0.82rem;">該当する声優・作品が見つかりません</div>';
         return;
       }
 
       const parts = new Array(filtered.length);
       for (let i = 0; i < filtered.length; i++) {
-        const { actor, idx, isCustom, matchedAnimes } = filtered[i];
-        const checked = selectedActorSet.has(actor);
-        const safeName = escapeHtml(actor);
-        const tempBadge = isCustom ? `<span class="temp-badge-mini">一時</span>` : "";
+        const item = filtered[i];
+        const checked = selectedActorSet.has(item.actor);
+        const safeName = escapeHtml(item.actor);
+        const tempBadge = item.isCustom ? '<span class="temp-badge-mini">一時</span>' : "";
         let animeHint = "";
-        if (matchedAnimes.length > 0) {
-          const preview = matchedAnimes.slice(0, 2).map(escapeHtml).join(" / ");
-          const more = matchedAnimes.length > 2 ? ` 他${matchedAnimes.length - 2}作` : "";
-          animeHint = `<span class="matched-anime-tag">🎬 ${preview}${more}</span>`;
+        if (item.matchedAnimes.length > 0) {
+          const preview = item.matchedAnimes.slice(0, 2).map(escapeHtml).join(" / ");
+          const more = item.matchedAnimes.length > 2 ? " 他" + (item.matchedAnimes.length - 2) + "作" : "";
+          animeHint = '<span class="matched-anime-tag">🎬 ' + preview + more + '</span>';
         }
-        parts[i] = `<label class="actor-check-item ${checked ? "checked" : ""}"><input type="checkbox" style="margin-top:3px;" ${checked ? "checked" : ""} data-actor="${safeName}" /><span class="actor-idx-num">${idx + 1}.</span><span><span class="actor-name-txt">${safeName}${tempBadge}</span>${animeHint}</span></label>`;
+        parts[i] = '<label class="actor-check-item ' + (checked ? "checked" : "") + '"><input type="checkbox" style="margin-top:3px;" ' + (checked ? "checked" : "") + ' data-actor="' + safeName + '" /><span class="actor-idx-num">' + (item.idx + 1) + '.</span><span><span class="actor-name-txt">' + safeName + tempBadge + '</span>' + animeHint + '</span></label>';
       }
       container.innerHTML = parts.join("");
     }
@@ -3396,13 +3346,13 @@
         const pct = prev ? prev.pct : 80;
         const ghostId = prev ? (prev.ghostTargetId || "") : "";
         const ghostName = prev ? (prev.name || "") : "";
-        const labelTxt = ghostId ? `${escapeHtml(ghostName)}（再現AI）` : `AI-${i} のアニメ知識率 (%)`;
-        parts.push(`
-          <div class="ai-item">
-            <label>${labelTxt}</label>
-            <input type="number" class="rm-ai-pct-input" data-ghost-id="${escapeHtml(ghostId)}" data-ghost-name="${escapeHtml(ghostName)}" value="${pct}" min="1" max="100" />
-          </div>
-        `);
+        const labelTxt = ghostId ? escapeHtml(ghostName) + "（再現AI）" : "AI-" + i + " のアニメ知識率 (%)";
+        parts.push(
+          '<div class="ai-item">' +
+          '<label>' + labelTxt + '</label>' +
+          '<input type="number" class="rm-ai-pct-input" data-ghost-id="' + escapeHtml(ghostId) + '" data-ghost-name="' + escapeHtml(ghostName) + '" value="' + pct + '" min="1" max="100" />' +
+          '</div>'
+        );
       }
       container.innerHTML = parts.join("");
     }
@@ -3447,12 +3397,9 @@
         container.innerHTML = "";
         return;
       }
-      const parts = rmCustomActorsList.map((name, idx) => `
-        <span class="custom-chip">
-          <span>${escapeHtml(name)}</span>
-          <button type="button" title="削除" onclick="removeRmCustomActor(${idx})">×</button>
-        </span>
-      `);
+      const parts = rmCustomActorsList.map((name, idx) =>
+        '<span class="custom-chip"><span>' + escapeHtml(name) + '</span><button type="button" title="削除" onclick="removeRmCustomActor(' + idx + ')">×</button></span>'
+      );
       container.innerHTML = parts.join("");
     }
 
@@ -3493,7 +3440,7 @@
       renderRmCustomActorChips();
       updateRmMaxActorCount();
       renderRmActorChecklist();
-      alert(`反映しました！（既存リスト一致: ${existingMatched}名 / 一時カード作成: ${tempCreated}枚）`);
+      alert("反映しました！（既存リスト一致: " + existingMatched + "名 / 一時カード作成: " + tempCreated + "枚）");
     }
 
     function getRmFilteredActors() {
@@ -3553,23 +3500,23 @@
       document.getElementById("rmSelectedActorCountSpan").textContent = rmSelectedActorSet.size;
 
       if (filtered.length === 0) {
-        container.innerHTML = `<div style="padding:8px;color:var(--muted);font-size:0.82rem;">該当する声優・作品が見つかりません</div>`;
+        container.innerHTML = '<div style="padding:8px;color:var(--muted);font-size:0.82rem;">該当する声優・作品が見つかりません</div>';
         return;
       }
 
       const parts = new Array(filtered.length);
       for (let i = 0; i < filtered.length; i++) {
-        const { actor, idx, isCustom, matchedAnimes } = filtered[i];
-        const checked = rmSelectedActorSet.has(actor);
-        const safeName = escapeHtml(actor);
-        const tempBadge = isCustom ? `<span class="temp-badge-mini">一時</span>` : "";
+        const item = filtered[i];
+        const checked = rmSelectedActorSet.has(item.actor);
+        const safeName = escapeHtml(item.actor);
+        const tempBadge = item.isCustom ? '<span class="temp-badge-mini">一時</span>' : "";
         let animeHint = "";
-        if (matchedAnimes.length > 0) {
-          const preview = matchedAnimes.slice(0, 2).map(escapeHtml).join(" / ");
-          const more = matchedAnimes.length > 2 ? ` 他${matchedAnimes.length - 2}作` : "";
-          animeHint = `<span class="matched-anime-tag">🎬 ${preview}${more}</span>`;
+        if (item.matchedAnimes.length > 0) {
+          const preview = item.matchedAnimes.slice(0, 2).map(escapeHtml).join(" / ");
+          const more = item.matchedAnimes.length > 2 ? " 他" + (item.matchedAnimes.length - 2) + "作" : "";
+          animeHint = '<span class="matched-anime-tag">🎬 ' + preview + more + '</span>';
         }
-        parts[i] = `<label class="actor-check-item ${checked ? "checked" : ""}"><input type="checkbox" style="margin-top:3px;" ${checked ? "checked" : ""} data-actor="${safeName}" /><span class="actor-idx-num">${idx + 1}.</span><span><span class="actor-name-txt">${safeName}${tempBadge}</span>${animeHint}</span></label>`;
+        parts[i] = '<label class="actor-check-item ' + (checked ? "checked" : "") + '"><input type="checkbox" style="margin-top:3px;" ' + (checked ? "checked" : "") + ' data-actor="' + safeName + '" /><span class="actor-idx-num">' + (item.idx + 1) + '.</span><span><span class="actor-name-txt">' + safeName + tempBadge + '</span>' + animeHint + '</span></label>';
       }
       container.innerHTML = parts.join("");
     }
@@ -3672,7 +3619,7 @@
     function openImageInNewTab(src) {
       const win = window.open();
       if (win) {
-        win.document.write(`<img src="${src}" style="max-width:100%;height:auto;" />`);
+        win.document.write('<img src="' + src + '" style="max-width:100%;height:auto;" />');
       }
     }
 
@@ -3682,32 +3629,28 @@
       const list = messages || [];
       const parts = list.map(m => {
         if (m.isSystem) {
-          return `<div class="chat-system-line">${escapeHtml(m.text)}（${escapeHtml(m.time || "")}）</div>`;
+          return '<div class="chat-system-line">' + escapeHtml(m.text) + '（' + escapeHtml(m.time || "") + '）</div>';
         }
         const isMe = m.clientId === clientId;
         const isWhisper = Boolean(m.toClientId);
         const isMentioned = !isMe && isMentionedToMe(m.text);
         const av = getAvatarSrc(m.avatar, false);
         const whisperBadge = isWhisper
-          ? `<span class="whisper-tag">🔒 内緒 (${isMe ? escapeHtml(m.toName) + "へ" : "あなたへ"})</span>`
+          ? '<span class="whisper-tag">🔒 内緒 (' + (isMe ? escapeHtml(m.toName) + "へ" : "あなたへ") + ')</span>'
           : "";
-        const textHtml = m.text ? `<div>${formatChatTextWithMentions(m.text)}</div>` : "";
+        const textHtml = m.text ? '<div>' + formatChatTextWithMentions(m.text) + '</div>' : "";
         const imgs = Array.isArray(m.images) ? m.images : (m.image ? [m.image] : []);
         const imgHtml = imgs.length > 0
-          ? `<div class="chat-images-grid">${imgs.map(src => `<img class="chat-img" src="${src}" alt="送信画像" onclick="openImageInNewTab(this.src)" />`).join("")}</div>`
+          ? '<div class="chat-images-grid">' + imgs.map(src => '<img class="chat-img" src="' + src + '" alt="送信画像" onclick="openImageInNewTab(this.src)" />').join("") + '</div>'
           : "";
-        return `
-          <div class="chat-row ${isMe ? "me" : ""} ${isMentioned ? "mentioned" : ""} ${isWhisper ? "whisper" : ""}">
-            <img class="avatar-sm" src="${av}" style="margin-top:2px;cursor:pointer;" onclick="openUserProfileModal('${escapeHtml(m.clientId)}')" />
-            <div class="chat-bubble">
-              <div class="chat-meta">${whisperBadge}<span style="cursor:pointer;text-decoration:underline;" onclick="openUserProfileModal('${escapeHtml(m.clientId)}')">${escapeHtml(m.name)}</span> ・ ${escapeHtml(m.time || "")}</div>
-              ${textHtml}
-              ${imgHtml}
-            </div>
-          </div>
-        `;
+        return '<div class="chat-row ' + (isMe ? "me" : "") + ' ' + (isMentioned ? "mentioned" : "") + ' ' + (isWhisper ? "whisper" : "") + '">' +
+          '<img class="avatar-sm" src="' + av + '" style="margin-top:2px;cursor:pointer;" data-uid="' + escapeHtml(m.clientId) + '" onclick="openUserProfileModal(this.dataset.uid)" />' +
+          '<div class="chat-bubble">' +
+          '<div class="chat-meta">' + whisperBadge + '<span style="cursor:pointer;text-decoration:underline;" data-uid="' + escapeHtml(m.clientId) + '" onclick="openUserProfileModal(this.dataset.uid)">' + escapeHtml(m.name) + '</span> ・ ' + escapeHtml(m.time || "") + '</div>' +
+          textHtml + imgHtml +
+          '</div></div>';
       });
-      box.innerHTML = parts.join("") || `<div style="color:var(--muted);font-size:0.8rem;text-align:center;margin-top:50px;">まだメッセージはありません</div>`;
+      box.innerHTML = parts.join("") || '<div style="color:var(--muted);font-size:0.8rem;text-align:center;margin-top:50px;">まだメッセージはありません</div>';
       box.scrollTop = box.scrollHeight;
     }
 
@@ -3722,7 +3665,7 @@
         return;
       }
       const wsProtocol = location.protocol === "https:" ? "wss:" : "ws:";
-      ws = new WebSocket(`${wsProtocol}//${location.host}/ws`);
+      ws = new WebSocket(wsProtocol + "//" + location.host + "/ws");
 
       ws.onopen = () => {
         const badge = document.getElementById("connBadge");
@@ -3780,7 +3723,7 @@
           document.getElementById("gmHeaderBadge").classList.toggle("hidden", !isGM);
           document.getElementById("myEquippedTitlePreview").innerHTML = myProfileData.equippedTitle
             ? renderTitleBadge(myProfileData.equippedTitle, myProfileData.equippedColor || "gold")
-            : `<span style="font-size:0.74rem;color:var(--muted);">称号未装備</span>`;
+            : '<span style="font-size:0.74rem;color:var(--muted);">称号未装備</span>';
           if (!document.getElementById("profileModalBackdrop").classList.contains("hidden") && activeViewedProfile && activeViewedProfile.clientId === clientId) {
             renderProfileModalContent(myProfileData, true);
           }
@@ -3831,7 +3774,7 @@
         }
         if (msg.type === "GM_INBOX_NOTIFY") {
           showToast({
-            title: `📩 @GM 受信（${escapeHtml(msg.senderName)}）`,
+            title: "📩 @GM 受信（" + escapeHtml(msg.senderName) + "）",
             titleColor: "#fde047",
             body: escapeHtml(msg.body),
             avatar: msg.avatar,
@@ -3964,11 +3907,7 @@
           suffixText: meTag,
           isAI: false
         });
-        return `
-          <li>
-            ${stackedHtml}
-            <span class="status-tag">${escapeHtml(u.status)}</span>
-          </li>`;
+        return '<li>' + stackedHtml + '<span class="status-tag">' + escapeHtml(u.status) + '</span></li>';
       });
       ul.innerHTML = parts.join("");
     }
@@ -4007,12 +3946,12 @@
       const container = document.getElementById("aiConfigContainer");
       const parts = [];
       for (let i = 1; i <= aiCount; i++) {
-        parts.push(`
-          <div class="ai-item">
-            <label>AI-${i} のアニメ知識率 (%)</label>
-            <input type="number" class="ai-pct-input" value="80" min="1" max="100" />
-          </div>
-        `);
+        parts.push(
+          '<div class="ai-item">' +
+          '<label>AI-' + i + ' のアニメ知識率 (%)</label>' +
+          '<input type="number" class="ai-pct-input" value="80" min="1" max="100" />' +
+          '</div>'
+        );
       }
       container.innerHTML = parts.join("");
     }
@@ -4055,7 +3994,7 @@
 
       const pctInputs = document.querySelectorAll(".ai-pct-input");
       const aiList = Array.from(pctInputs).map((el, idx) => ({
-        name: `AI-${idx + 1}`,
+        name: "AI-" + (idx + 1),
         pct: Math.min(100, Math.max(1, parseFloat(el.value) || 80))
       }));
 
@@ -4106,9 +4045,9 @@
         const pctInputs = document.querySelectorAll(".rm-ai-pct-input");
         const aiList = Array.from(pctInputs).map((el, idx) => {
           const gid = el.dataset.ghostId || "";
-          const gname = el.dataset.ghostName || `AI-${idx + 1}`;
+          const gname = el.dataset.ghostName || ("AI-" + (idx + 1));
           return {
-            name: gid ? gname : `AI-${idx + 1}`,
+            name: gid ? gname : ("AI-" + (idx + 1)),
             pct: Math.min(100, Math.max(1, parseFloat(el.value) || 80)),
             ghostTargetId: gid
           };
@@ -4157,7 +4096,7 @@
         document.getElementById("setupPanels").classList.add("hidden");
         document.getElementById("lobbyPanel").classList.remove("hidden");
 
-        document.getElementById("lobbyRoomName").textContent = `🏠 ${state.roomName}`;
+        document.getElementById("lobbyRoomName").textContent = "🏠 " + state.roomName;
         document.getElementById("lobbyRoomDesc").textContent = state.roomDesc || "（説明なし）";
         document.getElementById("lobbyDeclareMode").textContent =
           state.settings.declareMode ? "宣言モード" : "選択モード";
@@ -4165,7 +4104,7 @@
 
         const customList = state.settings.customActors || [];
         document.getElementById("lobbyCustomActorNote").textContent =
-          customList.length > 0 ? `（うち一時カード ${customList.length}枚）` : "";
+          customList.length > 0 ? "（うち一時カード " + customList.length + "枚）" : "";
 
         const ul = document.getElementById("lobbyMemberList");
         const memberParts = [];
@@ -4180,14 +4119,10 @@
             suffixText: youBadge,
             isAI: false
           });
-          memberParts.push(`
-            <li>
-              ${stackedHtml}
-              <span class="status-tag">${h.id === state.hostId ? "👑 ホスト" : "参加者"}</span>
-            </li>`);
+          memberParts.push('<li>' + stackedHtml + '<span class="status-tag">' + (h.id === state.hostId ? "👑 ホスト" : "参加者") + '</span></li>');
         });
         state.aiConfigs.forEach(ai => {
-          const aiDesc = ai.ghostTargetId ? "👻 再現AI" : `知識率 ${ai.pct}%`;
+          const aiDesc = ai.ghostTargetId ? "👻 再現AI" : "知識率 " + ai.pct + "%";
           const stackedHtml = renderStackedUserHtml({
             id: "",
             name: ai.name,
@@ -4196,11 +4131,7 @@
             equippedColor: "blue",
             isAI: true
           });
-          memberParts.push(`
-            <li>
-              ${stackedHtml}
-              <span class="status-tag">${aiDesc}</span>
-            </li>`);
+          memberParts.push('<li>' + stackedHtml + '<span class="status-tag">' + aiDesc + '</span></li>');
         });
         ul.innerHTML = memberParts.join("");
 
@@ -4214,7 +4145,6 @@
       }
     }
 
-    // 宣言モード用：アニメ検索候補の更新・確定
     function updateDeclareSuggestions() {
       const box = document.getElementById("declareSuggestBox");
       if (!box) return;
@@ -4233,18 +4163,16 @@
       }
 
       if (matches.length === 0) {
-        box.innerHTML = `<div style="font-size:0.78rem;color:var(--muted);padding:4px;">DB未登録のアニメ名としてそのまま宣言できます</div>`;
+        box.innerHTML = '<div style="font-size:0.78rem;color:var(--muted);padding:4px;">DB未登録のアニメ名としてそのまま宣言できます</div>';
         return;
       }
 
       const parts = matches.map(title => {
         const safeTitle = escapeHtml(title);
-        return `
-          <button type="button" class="declare-suggest-item" data-anime="${safeTitle}" onclick="selectDeclareSuggestion(this.dataset.anime)">
-            <strong>🎬 ${safeTitle}</strong>
-            <span style="font-size:0.75rem;color:var(--primary);">選択</span>
-          </button>
-        `;
+        return '<button type="button" class="declare-suggest-item" data-anime="' + safeTitle + '" onclick="selectDeclareSuggestion(this.dataset.anime)">' +
+          '<strong>🎬 ' + safeTitle + '</strong>' +
+          '<span style="font-size:0.75rem;color:var(--primary);">選択</span>' +
+          '</button>';
       });
       box.innerHTML = parts.join("");
     }
@@ -4287,11 +4215,11 @@
     }
 
     function renderGame() {
-      document.getElementById("gameRoomNameBadge").textContent = `🏠 ${state.roomName}`;
+      document.getElementById("gameRoomNameBadge").textContent = "🏠 " + state.roomName;
       document.getElementById("matchNum").textContent = state.matchCount;
       document.getElementById("turnNum").textContent = state.turn;
       document.getElementById("deckNum").textContent = state.deckCount;
-      document.getElementById("refillNum").textContent = `${state.refillCount}/${state.maxRefill}`;
+      document.getElementById("refillNum").textContent = state.refillCount + "/" + state.maxRefill;
 
       const isSpectator = state.myPid < 0;
       const curP = state.players[state.currentPid];
@@ -4302,7 +4230,7 @@
       document.getElementById("turnBanner").textContent =
         state.phase === "RESULT" ? "🏁 ゲーム終了" :
           isSpectator ? "👀 観戦中（次戦から参加）" :
-            isMyTurn ? "🔥 あなたのターンです！" : `⏳ ${curP.name} の思考中...`;
+            isMyTurn ? "🔥 あなたのターンです！" : "⏳ " + curP.name + " の思考中...";
 
       document.getElementById("spectatorBanner").classList.toggle("hidden", !isSpectator);
 
@@ -4317,18 +4245,18 @@
       const stripParts = [];
       state.players.forEach(p => {
         const cls = ["p-chip", p.pid === state.currentPid && state.phase === "PLAYING" ? "active" : "", p.finished ? "finished" : ""].join(" ");
-        const rankTxt = p.rank ? ` [${p.rank}位]` : "";
+        const rankTxt = p.rank ? " [" + p.rank + "位]" : "";
         const leftTxt = p.leftRoom ? " (退出済)" : "";
         const stackedHtml = renderStackedUserHtml({
           id: p.id,
-          name: `${p.pid + 1}. ${p.name}`,
+          name: (p.pid + 1) + ". " + p.name,
           avatar: p.avatar,
           equippedTitle: p.equippedTitle,
           equippedColor: p.equippedColor || "gold",
-          suffixText: ` (${p.handCount}枚)${rankTxt}${leftTxt}`,
+          suffixText: " (" + p.handCount + "枚)" + rankTxt + leftTxt,
           isAI: p.isAI
         });
-        stripParts.push(`<div class="${cls}">${stackedHtml}</div>`);
+        stripParts.push('<div class="' + cls + '">' + stackedHtml + '</div>');
       });
 
       const activeIds = new Set(state.players.filter(p => !p.leftRoom).map(p => p.id));
@@ -4336,14 +4264,14 @@
         if (!activeIds.has(h.id)) {
           const stackedHtml = renderStackedUserHtml({
             id: h.id,
-            name: `👀 ${h.name}`,
+            name: "👀 " + h.name,
             avatar: h.avatar,
             equippedTitle: h.equippedTitle,
             equippedColor: h.equippedColor || "gold",
             suffixText: " (次戦待機)",
             isAI: false
           });
-          stripParts.push(`<div class="p-chip" style="border-style:dashed; background:#f8fafc;">${stackedHtml}</div>`);
+          stripParts.push('<div class="p-chip" style="border-style:dashed; background:#f8fafc;">' + stackedHtml + '</div>');
         }
       });
       strip.innerHTML = stripParts.join("");
@@ -4356,13 +4284,10 @@
         const canSelectField = isMyTurn && (uiStep === "SELECT_FIELD" || uiStep === "SELECT_ANIME" || uiStep === "DECLARE_ANIME");
         const fieldRow = document.getElementById("fieldCardsRow");
         const fieldParts = state.field.map((fc, idx) => {
-          const numBadge = canSelectField ? `<span class="key-badge">${idx + 1}</span>` : "";
+          const numBadge = canSelectField ? '<span class="key-badge">' + (idx + 1) + '</span>' : "";
           const selCls = (selectedFieldIdx === idx) ? "selected" : "";
           const updatedCls = (state.lastChangedFieldIdx === idx) ? "just-updated" : "";
-          return `
-            <div class="actor-card field-card ${updatedCls} ${selCls}" onclick="onSelectField(${idx})">
-              ${numBadge}${escapeHtml(fc)}
-            </div>`;
+          return '<div class="actor-card field-card ' + updatedCls + ' ' + selCls + '" onclick="onSelectField(' + idx + ')">' + numBadge + escapeHtml(fc) + '</div>';
         });
         fieldRow.innerHTML = fieldParts.join("");
       }
@@ -4376,23 +4301,23 @@
         state.players.forEach(p => {
           if (p.pid === state.myPid) return;
           const isTurn = p.pid === state.currentPid && !p.finished;
-          const rankTxt = p.rank ? ` [${p.rank}位]` : "";
-          const cardsHtml = (p.hand || []).map(c => `<span class="mini-card-tag">${escapeHtml(c)}</span>`).join("");
+          const rankTxt = p.rank ? " [" + p.rank + "位]" : "";
+          const cardsHtml = (p.hand || []).map(c => '<span class="mini-card-tag">' + escapeHtml(c) + '</span>').join("");
           const stackedHtml = renderStackedUserHtml({
             id: p.id,
-            name: `${p.pid + 1}. ${p.name}`,
+            name: (p.pid + 1) + ". " + p.name,
             avatar: p.avatar,
             equippedTitle: p.equippedTitle,
             equippedColor: p.equippedColor || "gold",
-            suffixText: ` (${p.handCount}枚)${rankTxt}`,
+            suffixText: " (" + p.handCount + "枚)" + rankTxt,
             isAI: p.isAI
           });
-          sParts.push(`
-            <div class="spec-player-box ${isTurn ? "active-turn" : ""}">
-              ${stackedHtml}
-              <div class="spec-cards-mini">${cardsHtml || '<span style="color:var(--muted);font-size:0.78rem;">手札なし</span>'}</div>
-            </div>
-          `);
+          sParts.push(
+            '<div class="spec-player-box ' + (isTurn ? "active-turn" : "") + '">' +
+            stackedHtml +
+            '<div class="spec-cards-mini">' + (cardsHtml || '<span style="color:var(--muted);font-size:0.78rem;">手札なし</span>') + '</div>' +
+            '</div>'
+          );
         });
         specGrid.innerHTML = sParts.join("");
       }
@@ -4421,36 +4346,33 @@
         keyGuideText.textContent = "⌨️ キーボード操作: [←] 前のターンへ戻る / [→] 次のターンへ進む";
 
         if (me) {
-          const handParts = me.hand.map(hc => `
-            <div class="actor-card" style="cursor:default;">
-              ${escapeHtml(hc)}
-            </div>`);
+          const handParts = me.hand.map(hc => '<div class="actor-card" style="cursor:default;">' + escapeHtml(hc) + '</div>');
           handRow.innerHTML = handParts.join("");
         }
 
         stepTitle.textContent = "🏆 最終結果・ターン別振り返り";
 
         const parts = [];
-        parts.push(`<div class="replay-section-box">`);
-        parts.push(`<div class="replay-sub-title">🏅 最終順位・使用アニメ履歴</div>`);
+        parts.push('<div class="replay-section-box">');
+        parts.push('<div class="replay-sub-title">🏅 最終順位・使用アニメ履歴</div>');
         state.players.slice().sort((a, b) => (a.rank || 99) - (b.rank || 99)).forEach(p => {
           const stackedHtml = renderStackedUserHtml({
             id: p.id,
-            name: `${p.rank}位 ${p.name}`,
+            name: p.rank + "位 " + p.name,
             avatar: p.avatar,
             equippedTitle: p.equippedTitle,
             equippedColor: p.equippedColor || "gold",
             isAI: p.isAI
           });
-          parts.push(`
-            <div style="margin-bottom:8px; padding-bottom:6px; border-bottom:1px solid #e2e8f0;">
-              ${stackedHtml}
-              <div style="font-size:0.82rem; color:#334155; margin-top:3px; padding-left:36px; word-break:break-word;">
-                使用アニメ: ${escapeHtml(p.usedAnime.join(" / ") || "なし")}
-              </div>
-            </div>`);
+          parts.push(
+            '<div style="margin-bottom:8px; padding-bottom:6px; border-bottom:1px solid #e2e8f0;">' +
+            stackedHtml +
+            '<div style="font-size:0.82rem; color:#334155; margin-top:3px; padding-left:36px; word-break:break-word;">' +
+            '使用アニメ: ' + escapeHtml(p.usedAnime.join(" / ") || "なし") +
+            '</div></div>'
+          );
         });
-        parts.push(`</div>`);
+        parts.push('</div>');
 
         const history = state.turnHistory || [];
         if (history.length > 0) {
@@ -4458,70 +4380,66 @@
           if (replayStepIndex < 0) replayStepIndex = 0;
           const snap = history[replayStepIndex];
 
-          parts.push(`
-            <div class="replay-nav-bar">
-              <button type="button" class="replay-nav-btn" onclick="changeReplayStep(-1)" ${replayStepIndex <= 0 ? "disabled" : ""}>&lt;</button>
-              <div style="text-align:center; min-width:0; flex:1;">
-                <div style="font-weight:bold;font-size:0.9rem;">
-                  手番 ${snap.stepIndex} / ${history.length}（${snap.turn}巡目：${escapeHtml(snap.actorName)}）
-                </div>
-                <div style="font-size:0.76rem;color:var(--muted);word-break:break-word;">
-                  行動: ${escapeHtml(snap.actualAction || "（終了）")}
-                </div>
-              </div>
-              <button type="button" class="replay-nav-btn" onclick="changeReplayStep(1)" ${replayStepIndex >= history.length - 1 ? "disabled" : ""}>&gt;</button>
-            </div>
-          `);
+          parts.push(
+            '<div class="replay-nav-bar">' +
+            '<button type="button" class="replay-nav-btn" onclick="changeReplayStep(-1)" ' + (replayStepIndex <= 0 ? "disabled" : "") + '>&lt;</button>' +
+            '<div style="text-align:center; min-width:0; flex:1;">' +
+            '<div style="font-weight:bold;font-size:0.9rem;">手番 ' + snap.stepIndex + ' / ' + history.length + '（' + snap.turn + '巡目：' + escapeHtml(snap.actorName) + '）</div>' +
+            '<div style="font-size:0.76rem;color:var(--muted);word-break:break-word;">行動: ' + escapeHtml(snap.actualAction || "（終了）") + '</div>' +
+            '</div>' +
+            '<button type="button" class="replay-nav-btn" onclick="changeReplayStep(1)" ' + (replayStepIndex >= history.length - 1 ? "disabled" : "") + '>&gt;</button>' +
+            '</div>'
+          );
 
-          parts.push(`<div class="replay-section-box">`);
-          parts.push(`<div class="replay-sub-title">🧠 このターンの場のカード</div>`);
-          parts.push(`<div class="cards-row" style="margin-top:4px;">`);
+          parts.push('<div class="replay-section-box">');
+          parts.push('<div class="replay-sub-title">🧠 このターンの場のカード</div>');
+          parts.push('<div class="cards-row" style="margin-top:4px;">');
           (snap.field || []).forEach((fc, fIdx) => {
             const changedCls = (snap.lastChangedFieldIdx === fIdx) ? "just-updated" : "";
-            parts.push(`<div class="actor-card field-card ${changedCls}" style="cursor:default;padding:9px 11px;min-width:95px;">${escapeHtml(fc)}</div>`);
+            parts.push('<div class="actor-card field-card ' + changedCls + '" style="cursor:default;padding:9px 11px;min-width:95px;">' + escapeHtml(fc) + '</div>');
           });
-          parts.push(`</div></div>`);
+          parts.push('</div></div>');
 
           const actorPlayer = (snap.players || []).find(sp => sp.pid === snap.actorPid);
-          parts.push(`<div class="replay-section-box">`);
-          parts.push(`<div class="replay-sub-title">🎴 このターンの手札（${escapeHtml(snap.actorName)}）</div>`);
+          parts.push('<div class="replay-section-box">');
+          parts.push('<div class="replay-sub-title">🎴 このターンの手札（' + escapeHtml(snap.actorName) + '）</div>');
           if (actorPlayer) {
             const cardsHtml = (actorPlayer.hand || [])
-              .map(c => `<div class="actor-card" style="cursor:default;padding:9px 11px;min-width:95px;">${escapeHtml(c)}</div>`)
+              .map(c => '<div class="actor-card" style="cursor:default;padding:9px 11px;min-width:95px;">' + escapeHtml(c) + '</div>')
               .join("");
-            parts.push(`<div class="cards-row" style="margin-top:4px;">${cardsHtml || '<span style="color:var(--muted);font-size:0.82rem;">手札なし</span>'}</div>`);
+            parts.push('<div class="cards-row" style="margin-top:4px;">' + (cardsHtml || '<span style="color:var(--muted);font-size:0.82rem;">手札なし</span>') + '</div>');
           } else {
-            parts.push(`<div style="font-size:0.82rem;color:var(--muted);">手札データがありません</div>`);
+            parts.push('<div style="font-size:0.82rem;color:var(--muted);">手札データがありません</div>');
           }
-          parts.push(`</div>`);
+          parts.push('</div>');
 
           const best = snap.bestAi100Move;
-          parts.push(`<div class="ai100-best-box">`);
-          parts.push(`<div style="font-weight:bold;color:var(--primary);margin-bottom:4px;">🤖 このシーンにおける AIの最善手</div>`);
+          parts.push('<div class="ai100-best-box">');
+          parts.push('<div style="font-weight:bold;color:var(--primary);margin-bottom:4px;">🤖 このシーンにおける AIの最善手</div>');
           if (best) {
-            parts.push(`<div><strong>${escapeHtml(best.handCard)}</strong>を場の <strong>${escapeHtml(best.fieldCard)}</strong>に重ねる</div>`);
+            parts.push('<div><strong>' + escapeHtml(best.handCard) + '</strong>を場の <strong>' + escapeHtml(best.fieldCard) + '</strong>に重ねる</div>');
           } else {
-            parts.push(`<div>出せるカードがないため <strong>パス（手札交換）</strong> が最善手</div>`);
+            parts.push('<div>出せるカードがないため <strong>パス（手札交換）</strong> が最善手</div>');
           }
-          parts.push(`</div>`);
+          parts.push('</div>');
 
           const combos = snap.usableCombos || [];
-          parts.push(`<div class="replay-section-box" style="margin-bottom:0;">`);
-          parts.push(`<div class="replay-sub-title">🎬 ${escapeHtml(snap.actorName)} が使えたアニメ・組み合わせ一覧（${combos.length}通り）</div>`);
+          parts.push('<div class="replay-section-box" style="margin-bottom:0;">');
+          parts.push('<div class="replay-sub-title">🎬 ' + escapeHtml(snap.actorName) + ' が使えたアニメ・組み合わせ一覧（' + combos.length + '通り）</div>');
           if (combos.length === 0) {
-            parts.push(`<div style="font-size:0.82rem;color:var(--muted);">データベース上で一致する共演アニメはありませんでした。</div>`);
+            parts.push('<div style="font-size:0.82rem;color:var(--muted);">データベース上で一致する共演アニメはありませんでした。</div>');
           } else {
-            parts.push(`<div class="usable-combo-list">`);
+            parts.push('<div class="usable-combo-list">');
             combos.forEach(cb => {
-              parts.push(`
-                <div class="usable-combo-item">
-                  手札 <strong>${escapeHtml(cb.handCard)}</strong>（${escapeHtml(cb.roleHand)}） × 場 <strong>${escapeHtml(cb.fieldCard)}</strong>（${escapeHtml(cb.roleField)}） → <strong>『${escapeHtml(cb.anime)}』</strong>
-                </div>
-              `);
+              parts.push(
+                '<div class="usable-combo-item">' +
+                '手札 <strong>' + escapeHtml(cb.handCard) + '</strong>（' + escapeHtml(cb.roleHand) + '） × 場 <strong>' + escapeHtml(cb.fieldCard) + '</strong>（' + escapeHtml(cb.roleField) + '） → <strong>『' + escapeHtml(cb.anime) + '』</strong>' +
+                '</div>'
+              );
             });
-            parts.push(`</div>`);
+            parts.push('</div>');
           }
-          parts.push(`</div>`);
+          parts.push('</div>');
         }
 
         animeArea.innerHTML = parts.join("");
@@ -4550,12 +4468,9 @@
         const showHandNum = isMyTurn && (uiStep === "SELECT_HAND" || uiStep === "SELECT_DISCARD");
         if (me) {
           const handParts = me.hand.map((hc, idx) => {
-            const numBadge = showHandNum ? `<span class="key-badge">${idx + 1}</span>` : "";
+            const numBadge = showHandNum ? '<span class="key-badge">' + (idx + 1) + '</span>' : "";
             const selCls = (selectedHandCard === hc) ? "selected" : "";
-            return `
-              <div class="actor-card ${selCls}" onclick="onSelectHand(${idx})">
-                ${numBadge}${escapeHtml(hc)}
-              </div>`;
+            return '<div class="actor-card ' + selCls + '" onclick="onSelectHand(' + idx + ')">' + numBadge + escapeHtml(hc) + '</div>';
           });
           handRow.innerHTML = handParts.join("");
         }
@@ -4566,32 +4481,30 @@
           stepTitle.textContent = "🎴 あなたの手札（相手のターン待機中）";
         } else if (uiStep === "SELECT_HAND") {
           stepTitle.textContent = "① 出す手札を選んでください（数字キー 1〜 / 0でスキップ）";
-          ctrlBtns.innerHTML = `<button class="btn btn-outline" onclick="triggerSkip()">[0] スキップ（手札交換）</button>`;
+          ctrlBtns.innerHTML = '<button class="btn btn-outline" onclick="triggerSkip()">[0] スキップ（手札交換）</button>';
         } else if (uiStep === "SELECT_FIELD") {
-          stepTitle.textContent = `② 『${selectedHandCard}』を重ねる場のカードを選んでください`;
-          let btns = `<button class="btn btn-outline" onclick="resetSelection();renderGame();">[Esc] 手札選択に戻る</button>`;
+          stepTitle.textContent = "② 『" + selectedHandCard + "』を重ねる場のカードを選んでください";
+          let btns = '<button class="btn btn-outline" onclick="resetSelection();renderGame();">[Esc] 手札選択に戻る</button>';
           if (!isDeclareMode && selectedFieldIdx !== null) {
-            btns += `<button class="btn btn-force" onclick="forcePlayWildcard()">[a] 未登録作品として強制出し</button>`;
+            btns += '<button class="btn btn-force" onclick="forcePlayWildcard()">[a] 未登録作品として強制出し</button>';
           }
           ctrlBtns.innerHTML = btns;
         } else if (uiStep === "DECLARE_ANIME") {
           const targetFieldName = state.field[selectedFieldIdx] || "";
-          stepTitle.textContent = `③ 『${selectedHandCard}』×『${targetFieldName}』で宣言するアニメ名を入力してください`;
-          animeArea.innerHTML = `
-            <div class="declare-box">
-              <div class="declare-input-row">
-                <input type="text" id="declareAnimeInput" value="${escapeHtml(declareAnimeText)}"
-                  placeholder="アニメ名を入力（候補検索／未登録名もそのまま入力可）..."
-                  oninput="onDeclareAnimeInput(this.value)"
-                  onkeydown="if(event.key==='Enter'){event.preventDefault();submitDeclarePlay();} else if(event.key==='Escape'){resetSelection();renderGame();}" />
-                <button type="button" class="btn btn-primary btn-sm" style="width:auto;white-space:nowrap;"
-                  onclick="submitDeclarePlay()">決定して場に出す</button>
-              </div>
-              <div id="declareSuggestBox" class="declare-suggest-list"></div>
-            </div>
-          `;
+          stepTitle.textContent = "③ 『" + selectedHandCard + "』×『" + targetFieldName + "』で宣言するアニメ名を入力してください";
+          animeArea.innerHTML =
+            '<div class="declare-box">' +
+            '<div class="declare-input-row">' +
+            '<input type="text" id="declareAnimeInput" value="' + escapeHtml(declareAnimeText) + '" ' +
+            'placeholder="アニメ名を入力（候補検索／未登録名もそのまま入力可）..." ' +
+            'oninput="onDeclareAnimeInput(this.value)" ' +
+            'onkeydown="handleDeclareKeydown(event)" />' +
+            '<button type="button" class="btn btn-primary btn-sm" style="width:auto;white-space:nowrap;" onclick="submitDeclarePlay()">決定して場に出す</button>' +
+            '</div>' +
+            '<div id="declareSuggestBox" class="declare-suggest-list"></div>' +
+            '</div>';
           animeArea.classList.remove("hidden");
-          ctrlBtns.innerHTML = `<button class="btn btn-outline" onclick="resetSelection();renderGame();">[Esc] 選択を解除</button>`;
+          ctrlBtns.innerHTML = '<button class="btn btn-outline" onclick="resetSelection();renderGame();">[Esc] 選択を解除</button>';
           updateDeclareSuggestions();
           setTimeout(() => {
             const inp = document.getElementById("declareAnimeInput");
@@ -4599,26 +4512,36 @@
           }, 0);
         } else if (uiStep === "SELECT_ANIME") {
           stepTitle.textContent = "③ 共演アニメを選んでください";
-          const optParts = currentAnimeOptions.map((opt, i) => `
-            <button class="anime-choice" onclick="confirmPlay(${i})">
-              <strong>[${i + 1}] ${escapeHtml(opt.anime)}</strong>
-              <span style="color:var(--muted);font-size:0.84rem;">（${escapeHtml(selectedHandCard)}: ${escapeHtml(opt.roleHand)} ／ ${escapeHtml(state.field[selectedFieldIdx])}: ${escapeHtml(opt.roleField)}）</span>
-            </button>`);
+          const optParts = currentAnimeOptions.map((opt, i) =>
+            '<button class="anime-choice" onclick="confirmPlay(' + i + ')">' +
+            '<strong>[' + (i + 1) + '] ' + escapeHtml(opt.anime) + '</strong>' +
+            '<span style="color:var(--muted);font-size:0.84rem;">（' + escapeHtml(selectedHandCard) + ': ' + escapeHtml(opt.roleHand) + ' ／ ' + escapeHtml(state.field[selectedFieldIdx]) + ': ' + escapeHtml(opt.roleField) + '）</span>' +
+            '</button>'
+          );
           animeArea.innerHTML = optParts.join("");
           animeArea.classList.remove("hidden");
-          ctrlBtns.innerHTML = `
-            <button class="btn btn-outline" onclick="resetSelection();renderGame();">[Esc] 選択を解除</button>
-            <button class="btn btn-force" onclick="forcePlayWildcard()">[a] 未登録作品として強制出し</button>
-          `;
+          ctrlBtns.innerHTML =
+            '<button class="btn btn-outline" onclick="resetSelection();renderGame();">[Esc] 選択を解除</button>' +
+            '<button class="btn btn-force" onclick="forcePlayWildcard()">[a] 未登録作品として強制出し</button>';
         } else if (uiStep === "SELECT_DISCARD") {
           stepTitle.textContent = "🗑 捨てる手札を選んでください（1枚引きます）";
-          ctrlBtns.innerHTML = `<button class="btn btn-outline" onclick="resetSelection();renderGame();">[Esc] キャンセル</button>`;
+          ctrlBtns.innerHTML = '<button class="btn btn-outline" onclick="resetSelection();renderGame();">[Esc] キャンセル</button>';
         }
       }
 
       const logBox = document.getElementById("logBox");
-      logBox.innerHTML = state.logs.map(l => `<div>・${escapeHtml(l)}</div>`).join("");
+      logBox.innerHTML = state.logs.map(l => '<div>・' + escapeHtml(l) + '</div>').join("");
       logBox.scrollTop = logBox.scrollHeight;
+    }
+
+    function handleDeclareKeydown(event) {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        submitDeclarePlay();
+      } else if (event.key === "Escape") {
+        resetSelection();
+        renderGame();
+      }
     }
 
     function onSelectHand(idx) {
