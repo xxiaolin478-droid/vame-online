@@ -1740,6 +1740,7 @@ async def get_meta():
 
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
+    global maintenance_mode, double_points_mode, global_turn_time_limit
     await ws.accept()
     client_id = ""
     is_gm_session = False
@@ -2337,7 +2338,6 @@ async def websocket_endpoint(ws: WebSocket):
                     continue
 
                 if action == "GM_UPDATE_SYSTEM_FLAGS" and is_gm_session:
-                    global maintenance_mode, double_points_mode, global_turn_time_limit
                     if "maintenanceMode" in data:
                         maintenance_mode = bool(data["maintenanceMode"])
                     if "doublePointsMode" in data:
