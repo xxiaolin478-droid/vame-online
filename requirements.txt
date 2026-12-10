@@ -1,4 +1,5 @@
 fastapi
-uvicorn
-websockets
+uvicorn[standard]
 openpyxl
+websockets
+psycopg[binary,pool]
