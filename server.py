@@ -1923,7 +1923,13 @@ async def schedule_ghost_sub_on_disconnect(client_id: str, room_id: str):
 
 @app.get("/")
 async def index():
-    return FileResponse(STATIC_DIR / "index.html")
+    static_index = STATIC_DIR / "index.html"
+    if static_index.exists() and static_index.stat().st_size > 0:
+        return FileResponse(static_index)
+    root_index = BASE_DIR / "index.html"
+    if root_index.exists() and root_index.stat().st_size > 0:
+        return FileResponse(root_index)
+    return PlainTextResponse("index.html が見つかりません（static/index.html を確認してください）。", status_code=404)
 
 
 @app.get("/api/meta")
@@ -3221,6 +3227,7 @@ async def websocket_endpoint(ws: WebSocket):
             await broadcast_online_users()
 
 
+STATIC_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 if __name__ == "__main__":
