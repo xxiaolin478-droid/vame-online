@@ -4,6 +4,10 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="/manifest.json" />
   <title>声優カードONLINE</title>
   <style>
     :root {
@@ -4263,6 +4267,72 @@
     }
 
     let desktopNotifEnabled = localStorage.getItem("va_desktop_notif") === "1";
+    let swRegistration = null;
+
+    function urlBase64ToUint8Array(base64String) {
+      const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+      const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+      const rawData = atob(base64);
+      const outputArray = new Uint8Array(rawData.length);
+      for (let i = 0; i < rawData.length; ++i) {
+        outputArray[i] = rawData.charCodeAt(i);
+      }
+      return outputArray;
+    }
+
+    async function initServiceWorker() {
+      if (!("serviceWorker" in navigator)) return null;
+      if (swRegistration) return swRegistration;
+      try {
+        swRegistration = await navigator.serviceWorker.register("/sw.js");
+        return swRegistration;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function subscribeWebPush() {
+      try {
+        const reg = await initServiceWorker();
+        if (!reg || !reg.pushManager) return;
+        const resp = await fetch("/api/push/vapid-public-key");
+        if (!resp.ok) return;
+        const cfg = await resp.json();
+        if (!cfg.enabled || !cfg.publicKey) return;
+
+        let sub = await reg.pushManager.getSubscription();
+        if (!sub) {
+          sub = await reg.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(cfg.publicKey)
+          });
+        }
+        if (sub && ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({
+            action: "SAVE_PUSH_SUBSCRIPTION",
+            subscription: sub.toJSON()
+          }));
+        }
+      } catch (e) { }
+    }
+
+    async function unsubscribeWebPush() {
+      try {
+        const reg = await initServiceWorker();
+        if (!reg || !reg.pushManager) return;
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          const endpoint = sub.endpoint || "";
+          await sub.unsubscribe();
+          if (ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({
+              action: "REMOVE_PUSH_SUBSCRIPTION",
+              endpoint
+            }));
+          }
+        }
+      } catch (e) { }
+    }
 
     function updateNotifToggleBtn() {
       const btn = document.getElementById("notifToggleBtn");
@@ -4276,7 +4346,7 @@
 
     async function toggleDesktopNotifications() {
       if (!("Notification" in window)) {
-        alert("お使いのブラウザはデスクトップ通知に対応していません。");
+        alert("お使いのブラウザは通知に対応していません（iOSの場合は「ホーム画面に追加」から開く必要があります）。");
         return;
       }
       if (Notification.permission === "denied") {
@@ -4298,8 +4368,11 @@
       localStorage.setItem("va_desktop_notif", desktopNotifEnabled ? "1" : "0");
       updateNotifToggleBtn();
       if (desktopNotifEnabled) {
+        await subscribeWebPush();
         playNotificationSound();
         sendDesktopNotification("声優カードONLINE", "リアルタイム通知を有効にしました", "");
+      } else {
+        await unsubscribeWebPush();
       }
     }
 
@@ -5382,6 +5455,9 @@
           isFirstLogin: !hasAnnouncedInitialLogin
         }));
         hasAnnouncedInitialLogin = true;
+        if (desktopNotifEnabled && ("Notification" in window) && Notification.permission === "granted") {
+          subscribeWebPush();
+        }
 
         if (activeRoomId) {
           ws.send(JSON.stringify({
@@ -5715,6 +5791,7 @@
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") {
         if (!ws || ws.readyState !== WebSocket.OPEN) {
+          initServiceWorker();
           updateNotifToggleBtn();
           connectWebSocket();
         } else if (activeRoomId) {

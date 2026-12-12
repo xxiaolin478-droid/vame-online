@@ -35,6 +35,61 @@ GM_ALLOWED_IDS = {
 }
 SERVER_START_TIME = time.time()
 
+VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "").strip()
+VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "").strip()
+VAPID_CLAIMS_SUB = os.environ.get("VAPID_CLAIMS_SUB", "mailto:admin@example.com").strip()
+VAPID_KEYS_FILE = BASE_DIR / "vapid_keys.json"
+WEBPUSH_ENABLED = False
+
+try:
+    from pywebpush import webpush, WebPushException
+    WEBPUSH_ENABLED = True
+except ImportError:
+    webpush = None
+    WebPushException = Exception
+    print("警告: pywebpush が見つからないため、サイトを閉じた状態のWeb Push通知は無効です。")
+
+
+def _ensure_vapid_keys():
+    global VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY
+    if VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY:
+        return
+    if VAPID_KEYS_FILE.exists():
+        try:
+            kd = json.loads(VAPID_KEYS_FILE.read_text(encoding="utf-8"))
+            VAPID_PUBLIC_KEY = kd.get("publicKey", "").strip()
+            VAPID_PRIVATE_KEY = kd.get("privateKey", "").strip()
+            if VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY:
+                return
+        except Exception:
+            pass
+    if not WEBPUSH_ENABLED:
+        return
+    try:
+        import base64
+        from py_vapid import Vapid
+        from cryptography.hazmat.primitives import serialization
+
+        v = Vapid()
+        v.generate_keys()
+        pub_raw = v.public_key.public_bytes(
+            serialization.Encoding.X962,
+            serialization.PublicFormat.UncompressedPoint,
+        )
+        priv_raw = v.private_key.private_numbers().private_value.to_bytes(32, "big")
+        VAPID_PUBLIC_KEY = base64.urlsafe_b64encode(pub_raw).rstrip(b"=").decode("ascii")
+        VAPID_PRIVATE_KEY = base64.urlsafe_b64encode(priv_raw).rstrip(b"=").decode("ascii")
+        VAPID_KEYS_FILE.write_text(
+            json.dumps({"publicKey": VAPID_PUBLIC_KEY, "privateKey": VAPID_PRIVATE_KEY}, indent=2),
+            encoding="utf-8",
+        )
+        print("VAPID鍵を自動生成し vapid_keys.json に保存しました。")
+    except Exception as e:
+        print(f"VAPID鍵の自動生成に失敗しました: {e}")
+
+
+_ensure_vapid_keys()
+
 maintenance_mode: bool = False
 double_points_mode: bool = False
 global_turn_time_limit: int = 0
@@ -532,8 +587,47 @@ async def broadcast_featured_decks():
                 pass
 
 
+def _send_single_web_push(sub: dict, push_payload_str: str) -> Optional[str]:
+    try:
+        webpush(
+            subscription_info=sub,
+            data=push_payload_str,
+            vapid_private_key=VAPID_PRIVATE_KEY,
+            vapid_claims={"sub": VAPID_CLAIMS_SUB},
+        )
+        return None
+    except WebPushException as ex:
+        resp = getattr(ex, "response", None)
+        status = getattr(resp, "status_code", None)
+        if status in (404, 410):
+            return "EXPIRED"
+        return f"ERR:{ex}"
+    except Exception as ex:
+        return f"ERR:{ex}"
+
+
+async def send_web_push_to_users(target_ids: List[str], title: str, body: str, tag: str = "va-notify", url: str = "/"):
+    if not WEBPUSH_ENABLED or not VAPID_PUBLIC_KEY or not VAPID_PRIVATE_KEY:
+        return
+    subs = await db.get_push_subscriptions_for_users(target_ids)
+    if not subs:
+        return
+    push_payload_str = json.dumps(
+        {"title": title, "body": body, "tag": tag, "url": url},
+        ensure_ascii=False,
+    )
+    for item in subs:
+        sub = item.get("subscription")
+        endpoint = item.get("endpoint", "")
+        if not sub or not endpoint:
+            continue
+        res = await asyncio.to_thread(_send_single_web_push, sub, push_payload_str)
+        if res == "EXPIRED":
+            await db.delete_push_subscription_by_endpoint(endpoint)
+
+
 async def notify_friends_user_login(login_client_id: str, name: str, avatar: str, friend_ids: List[str]):
-    """フレンドがログインしたとき、オンライン中のフレンドへリアルタイムに通知を送る"""
+    """フレンドがログインしたとき、オンライン中のフレンドへWS通知を送り、購読端末へWeb Pushを送信する"""
     if not friend_ids:
         return
     now_str = db.now_jst_full()
@@ -547,9 +641,11 @@ async def notify_friends_user_login(login_client_id: str, name: str, avatar: str
         },
         ensure_ascii=False,
     )
+    target_fids = []
     for fid in friend_ids:
         if fid == login_client_id:
             continue
+        target_fids.append(fid)
         u = connected_users.get(fid)
         ws = u.get("ws") if u else None
         if ws:
@@ -557,6 +653,16 @@ async def notify_friends_user_login(login_client_id: str, name: str, avatar: str
                 await ws.send_text(payload)
             except Exception:
                 pass
+    if target_fids:
+        asyncio.create_task(
+            send_web_push_to_users(
+                target_fids,
+                title="フレンドログイン",
+                body=f"{name} さんがログインしました",
+                tag=f"friend-login-{login_client_id}",
+                url="/",
+            )
+        )
 
 
 async def build_friends_detail_list(user_rec: Dict[str, Any]) -> Dict[str, Any]:
@@ -1932,6 +2038,34 @@ async def index():
     return PlainTextResponse("index.html が見つかりません（static/index.html を確認してください）。", status_code=404)
 
 
+@app.get("/sw.js")
+async def get_sw():
+    p = STATIC_DIR / "sw.js"
+    if not p.exists():
+        p = BASE_DIR / "sw.js"
+    if p.exists():
+        return FileResponse(p, media_type="application/javascript")
+    return PlainTextResponse("", status_code=404)
+
+
+@app.get("/manifest.json")
+async def get_manifest():
+    p = STATIC_DIR / "manifest.json"
+    if not p.exists():
+        p = BASE_DIR / "manifest.json"
+    if p.exists():
+        return FileResponse(p, media_type="application/manifest+json")
+    return PlainTextResponse("{}", status_code=404)
+
+
+@app.get("/api/push/vapid-public-key")
+async def get_vapid_public_key():
+    return {
+        "enabled": bool(WEBPUSH_ENABLED and VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY),
+        "publicKey": VAPID_PUBLIC_KEY if (WEBPUSH_ENABLED and VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY) else "",
+    }
+
+
 @app.get("/api/meta")
 async def get_meta():
     return {
@@ -1964,6 +2098,19 @@ async def websocket_endpoint(ws: WebSocket):
 
                 if action == "PING":
                     await ws.send_text('{"type":"PONG"}')
+                    continue
+
+                if action == "SAVE_PUSH_SUBSCRIPTION":
+                    if client_id:
+                        sub = data.get("subscription")
+                        if isinstance(sub, dict) and sub.get("endpoint"):
+                            await db.save_push_subscription(client_id, sub)
+                    continue
+
+                if action == "REMOVE_PUSH_SUBSCRIPTION":
+                    if client_id:
+                        ep = str(data.get("endpoint", "")).strip()
+                        await db.remove_push_subscription(client_id, ep)
                     continue
 
                 if action == "REGISTER_USER":

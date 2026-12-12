@@ -167,6 +167,7 @@ def _load_local_json() -> Dict[str, Any]:
             "gm_messages": [],
             "unregistered_logs": [],
             "featured_decks": [],
+            "push_subscriptions": {},
         }
     try:
         data = json.loads(LOCAL_DB_FILE.read_text(encoding="utf-8"))
@@ -175,6 +176,7 @@ def _load_local_json() -> Dict[str, Any]:
         data.setdefault("gm_messages", [])
         data.setdefault("unregistered_logs", [])
         data.setdefault("featured_decks", [])
+        data.setdefault("push_subscriptions", {})
         return data
     except Exception:
         return {
@@ -183,6 +185,7 @@ def _load_local_json() -> Dict[str, Any]:
             "gm_messages": [],
             "unregistered_logs": [],
             "featured_decks": [],
+            "push_subscriptions": {},
         }
 
 
@@ -247,11 +250,14 @@ async def init_db():
                         "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_muted BOOLEAN NOT NULL DEFAULT FALSE;",
                         "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_banned BOOLEAN NOT NULL DEFAULT FALSE;",
                     ]
-                    for stmt in alter_stmts:
+                    for idx, stmt in enumerate(alter_stmts):
+                        sp = f"sp_alter_{idx}"
                         try:
+                            await cur.execute(f"SAVEPOINT {sp}")
                             await cur.execute(stmt)
+                            await cur.execute(f"RELEASE SAVEPOINT {sp}")
                         except Exception:
-                            pass
+                            await cur.execute(f"ROLLBACK TO SAVEPOINT {sp}")
 
                     await cur.execute("""
                         CREATE TABLE IF NOT EXISTS ghost_events (
@@ -295,6 +301,14 @@ async def init_db():
                             description TEXT NOT NULL DEFAULT '',
                             deck_code TEXT NOT NULL,
                             created_at TEXT NOT NULL
+                        );
+                    """)
+                    await cur.execute("""
+                        CREATE TABLE IF NOT EXISTS push_subscriptions (
+                            endpoint TEXT PRIMARY KEY,
+                            client_id TEXT NOT NULL,
+                            subscription_json TEXT NOT NULL,
+                            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                         );
                     """)
             print("PostgreSQL (Neon) データベースへの接続と初期化が完了しました。")
@@ -409,7 +423,6 @@ async def get_or_create_user(client_id: str, name: str = "", record_login: bool 
     if USE_POSTGRES:
         if not pool:
             raise RuntimeError("DB接続プールが初期化されていません。")
-        # PostgreSQLモード時はエラー時にローカルJSONへフォールバックせず例外を送出し、データ上書き消失を防ぐ
         async with pool.connection() as conn:
             async with conn.cursor() as cur:
                 await cur.execute(
@@ -426,7 +439,6 @@ async def get_or_create_user(client_id: str, name: str = "", record_login: bool 
                 if row:
                     f_obj = json.loads(row[8] or "{}")
                     fallback_ts = row[20] or now_s
-                    # 既存ユーザーの名前が設定済みの場合、空文字やデフォルト仮名で上書きしない
                     existing_name = row[2] or ""
                     resolved_name = existing_name
                     if clean_name and not clean_name.startswith("プレイヤー_"):
@@ -620,7 +632,6 @@ async def push_offline_notification(target_cid: str, notif: Dict[str, Any]):
         return
     u = await get_or_create_user(target_cid)
     notifs = u.setdefault("pending_notifications", [])
-    # 同じフレンドの連続ログイン通知が溜まりすぎないよう直近の同一種別を置換
     if notif.get("type") == "FRIEND_LOGIN" and notif.get("from_id"):
         notifs = [n for n in notifs if not (n.get("type") == "FRIEND_LOGIN" and n.get("from_id") == notif["from_id"])]
     notif["created_at"] = notif.get("created_at") or now_jst_full()
@@ -712,6 +723,10 @@ async def handle_friend_action(actor_id: str, target_id: str, op: str) -> tuple[
             return True, f"「{other['name']}」さんにフレンド申請を送りました！"
 
     if op == "ACCEPT":
+        if len(my_friends) >= MAX_FRIENDS:
+            return False, f"フレンド上限（{MAX_FRIENDS}人）に達しています。"
+        if len(ot_friends) >= MAX_FRIENDS:
+            return False, f"相手のフレンド数が上限（{MAX_FRIENDS}人）に達しています。"
         my_in.discard(target_id)
         my_out.discard(target_id)
         ot_in.discard(actor_id)
@@ -1044,7 +1059,9 @@ async def list_all_users_summary() -> List[Dict[str, Any]]:
 async def add_gm_message(sender_id: str, sender_name: str, body: str):
     now_str = now_jst_full()
     mid = f"gmmsg_{''.join(random.choices(string.ascii_lowercase + string.digits, k=8))}"
-    if USE_POSTGRES and pool:
+    if USE_POSTGRES:
+        if not pool:
+            return
         try:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
@@ -1052,9 +1069,9 @@ async def add_gm_message(sender_id: str, sender_name: str, body: str):
                         "INSERT INTO gm_messages (msg_id, sender_id, sender_name, body, is_read, created_at) VALUES (%s, %s, %s, %s, FALSE, %s)",
                         (mid, sender_id, sender_name, body[:500], now_str),
                     )
-            return
         except Exception as e:
             print(f"DB add_gm_message エラー: {e}")
+        return
 
     db = _load_local_json()
     msgs = db.setdefault("gm_messages", [])
@@ -1072,7 +1089,9 @@ async def add_gm_message(sender_id: str, sender_name: str, body: str):
 
 
 async def get_gm_messages() -> List[Dict[str, Any]]:
-    if USE_POSTGRES and pool:
+    if USE_POSTGRES:
+        if not pool:
+            return []
         try:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
@@ -1093,13 +1112,16 @@ async def get_gm_messages() -> List[Dict[str, Any]]:
                     ]
         except Exception as e:
             print(f"DB get_gm_messages エラー: {e}")
+            return []
 
     db = _load_local_json()
     return list(reversed(db.get("gm_messages", [])[-200:]))
 
 
 async def mark_gm_message_read(msg_id: str, is_read: bool = True):
-    if USE_POSTGRES and pool:
+    if USE_POSTGRES:
+        if not pool:
+            return
         try:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
@@ -1107,9 +1129,9 @@ async def mark_gm_message_read(msg_id: str, is_read: bool = True):
                         await cur.execute("UPDATE gm_messages SET is_read = %s", (is_read,))
                     else:
                         await cur.execute("UPDATE gm_messages SET is_read = %s WHERE msg_id = %s", (is_read, msg_id))
-            return
         except Exception as e:
             print(f"DB mark_gm_message_read エラー: {e}")
+        return
 
     db = _load_local_json()
     for m in db.get("gm_messages", []):
@@ -1119,14 +1141,16 @@ async def mark_gm_message_read(msg_id: str, is_read: bool = True):
 
 
 async def delete_gm_message(msg_id: str):
-    if USE_POSTGRES and pool:
+    if USE_POSTGRES:
+        if not pool:
+            return
         try:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
                     await cur.execute("DELETE FROM gm_messages WHERE msg_id = %s", (msg_id,))
-            return
         except Exception as e:
             print(f"DB delete_gm_message エラー: {e}")
+        return
 
     db = _load_local_json()
     db["gm_messages"] = [m for m in db.get("gm_messages", []) if m.get("msg_id") != msg_id]
@@ -1137,7 +1161,9 @@ async def delete_gm_message(msg_id: str):
 async def add_unregistered_log(actor1: str, actor2: str, anime_name: str, declared_by: str):
     now_str = now_jst_full()
     lid = f"unreg_{''.join(random.choices(string.ascii_lowercase + string.digits, k=8))}"
-    if USE_POSTGRES and pool:
+    if USE_POSTGRES:
+        if not pool:
+            return
         try:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
@@ -1145,9 +1171,9 @@ async def add_unregistered_log(actor1: str, actor2: str, anime_name: str, declar
                         "INSERT INTO unregistered_logs (log_id, actor1, actor2, anime_name, declared_by, created_at) VALUES (%s, %s, %s, %s, %s, %s)",
                         (lid, actor1[:60], actor2[:60], anime_name[:100], declared_by[:40], now_str),
                     )
-            return
         except Exception as e:
             print(f"DB add_unregistered_log エラー: {e}")
+        return
 
     db = _load_local_json()
     logs = db.setdefault("unregistered_logs", [])
@@ -1165,7 +1191,9 @@ async def add_unregistered_log(actor1: str, actor2: str, anime_name: str, declar
 
 
 async def get_unregistered_logs() -> List[Dict[str, Any]]:
-    if USE_POSTGRES and pool:
+    if USE_POSTGRES:
+        if not pool:
+            return []
         try:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
@@ -1186,13 +1214,16 @@ async def get_unregistered_logs() -> List[Dict[str, Any]]:
                     ]
         except Exception as e:
             print(f"DB get_unregistered_logs エラー: {e}")
+            return []
 
     db = _load_local_json()
     return list(reversed(db.get("unregistered_logs", [])[-150:]))
 
 
 async def delete_unregistered_log(log_id: str):
-    if USE_POSTGRES and pool:
+    if USE_POSTGRES:
+        if not pool:
+            return
         try:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
@@ -1200,9 +1231,9 @@ async def delete_unregistered_log(log_id: str):
                         await cur.execute("DELETE FROM unregistered_logs")
                     else:
                         await cur.execute("DELETE FROM unregistered_logs WHERE log_id = %s", (log_id,))
-            return
         except Exception as e:
             print(f"DB delete_unregistered_log エラー: {e}")
+        return
 
     db = _load_local_json()
     if log_id == "ALL":
@@ -1214,7 +1245,9 @@ async def delete_unregistered_log(log_id: str):
 
 # --------- GM特選おすすめデッキ配信 ---------
 async def get_featured_decks() -> List[Dict[str, Any]]:
-    if USE_POSTGRES and pool:
+    if USE_POSTGRES:
+        if not pool:
+            return []
         try:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
@@ -1234,6 +1267,7 @@ async def get_featured_decks() -> List[Dict[str, Any]]:
                     ]
         except Exception as e:
             print(f"DB get_featured_decks エラー: {e}")
+            return []
 
     db = _load_local_json()
     return list(reversed(db.get("featured_decks", [])[-20:]))
@@ -1242,7 +1276,9 @@ async def get_featured_decks() -> List[Dict[str, Any]]:
 async def add_featured_deck(title: str, description: str, deck_code: str):
     now_str = now_jst_full()
     did = f"deck_{''.join(random.choices(string.ascii_lowercase + string.digits, k=6))}"
-    if USE_POSTGRES and pool:
+    if USE_POSTGRES:
+        if not pool:
+            return
         try:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
@@ -1250,9 +1286,9 @@ async def add_featured_deck(title: str, description: str, deck_code: str):
                         "INSERT INTO featured_decks (deck_id, title, description, deck_code, created_at) VALUES (%s, %s, %s, %s, %s)",
                         (did, title[:40], description[:100], deck_code, now_str),
                     )
-            return
         except Exception as e:
             print(f"DB add_featured_deck エラー: {e}")
+        return
 
     db = _load_local_json()
     decks = db.setdefault("featured_decks", [])
@@ -1267,14 +1303,16 @@ async def add_featured_deck(title: str, description: str, deck_code: str):
 
 
 async def delete_featured_deck(deck_id: str):
-    if USE_POSTGRES and pool:
+    if USE_POSTGRES:
+        if not pool:
+            return
         try:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
                     await cur.execute("DELETE FROM featured_decks WHERE deck_id = %s", (deck_id,))
-            return
         except Exception as e:
             print(f"DB delete_featured_deck エラー: {e}")
+        return
 
     db = _load_local_json()
     db["featured_decks"] = [d for d in db.get("featured_decks", []) if d.get("deck_id") != deck_id]
@@ -1287,7 +1325,9 @@ async def get_active_ghost_events() -> List[Dict[str, Any]]:
     now_str = datetime.datetime.now(jst).strftime("%Y-%m-%dT%H:%M")
     active = []
 
-    if USE_POSTGRES and pool:
+    if USE_POSTGRES:
+        if not pool:
+            return []
         try:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
@@ -1309,6 +1349,7 @@ async def get_active_ghost_events() -> List[Dict[str, Any]]:
             return active
         except Exception as e:
             print(f"DB get_active_ghost_events エラー: {e}")
+            return []
 
     db = _load_local_json()
     for ev in db.get("ghost_events", []):
@@ -1318,7 +1359,9 @@ async def get_active_ghost_events() -> List[Dict[str, Any]]:
 
 
 async def upsert_ghost_event(ev: Dict[str, Any]):
-    if USE_POSTGRES and pool:
+    if USE_POSTGRES:
+        if not pool:
+            return
         try:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
@@ -1344,9 +1387,9 @@ async def upsert_ghost_event(ev: Dict[str, Any]):
                             bool(ev.get("is_active", True)),
                         ),
                     )
-            return
         except Exception as e:
             print(f"DB upsert_ghost_event エラー: {e}")
+        return
 
     db = _load_local_json()
     events = db.setdefault("ghost_events", [])
@@ -1357,15 +1400,138 @@ async def upsert_ghost_event(ev: Dict[str, Any]):
 
 
 async def delete_ghost_event(event_id: str):
-    if USE_POSTGRES and pool:
+    if USE_POSTGRES:
+        if not pool:
+            return
         try:
             async with pool.connection() as conn:
                 async with conn.cursor() as cur:
                     await cur.execute("DELETE FROM ghost_events WHERE event_id = %s", (event_id,))
-            return
         except Exception as e:
             print(f"DB delete_ghost_event エラー: {e}")
+        return
 
     db = _load_local_json()
     db["ghost_events"] = [x for x in db.get("ghost_events", []) if x["event_id"] != event_id]
     _save_local_json(db)
+
+
+async def save_push_subscription(client_id: str, subscription: Dict[str, Any]):
+    endpoint = str((subscription or {}).get("endpoint", "")).strip()
+    if not client_id or not endpoint:
+        return
+    sub_json = json.dumps(subscription, ensure_ascii=False)
+    if USE_POSTGRES:
+        if not pool:
+            return
+        async with pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    """
+                    INSERT INTO push_subscriptions (endpoint, client_id, subscription_json, updated_at)
+                    VALUES (%s, %s, %s, CURRENT_TIMESTAMP)
+                    ON CONFLICT (endpoint) DO UPDATE SET
+                        client_id = EXCLUDED.client_id,
+                        subscription_json = EXCLUDED.subscription_json,
+                        updated_at = CURRENT_TIMESTAMP
+                    """,
+                    (endpoint, client_id, sub_json),
+                )
+        return
+
+    db_data = _load_local_json()
+    subs = db_data.setdefault("push_subscriptions", {})
+    subs[endpoint] = {
+        "client_id": client_id,
+        "subscription": subscription,
+        "updated_at": now_jst_full(),
+    }
+    _save_local_json(db_data)
+
+
+async def remove_push_subscription(client_id: str, endpoint: str = ""):
+    if USE_POSTGRES:
+        if not pool:
+            return
+        async with pool.connection() as conn:
+            async with conn.cursor() as cur:
+                if endpoint:
+                    await cur.execute(
+                        "DELETE FROM push_subscriptions WHERE endpoint = %s AND client_id = %s",
+                        (endpoint, client_id),
+                    )
+                else:
+                    await cur.execute(
+                        "DELETE FROM push_subscriptions WHERE client_id = %s",
+                        (client_id,),
+                    )
+        return
+
+    db_data = _load_local_json()
+    subs = db_data.setdefault("push_subscriptions", {})
+    if endpoint:
+        rec = subs.get(endpoint)
+        if rec and rec.get("client_id") == client_id:
+            subs.pop(endpoint, None)
+    else:
+        for ep in [k for k, v in subs.items() if v.get("client_id") == client_id]:
+            subs.pop(ep, None)
+    _save_local_json(db_data)
+
+
+async def delete_push_subscription_by_endpoint(endpoint: str):
+    if not endpoint:
+        return
+    if USE_POSTGRES:
+        if not pool:
+            return
+        async with pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute("DELETE FROM push_subscriptions WHERE endpoint = %s", (endpoint,))
+        return
+
+    db_data = _load_local_json()
+    subs = db_data.setdefault("push_subscriptions", {})
+    if endpoint in subs:
+        subs.pop(endpoint, None)
+        _save_local_json(db_data)
+
+
+async def get_push_subscriptions_for_users(client_ids: List[str]) -> List[Dict[str, Any]]:
+    ids = [str(x).strip() for x in (client_ids or []) if str(x).strip()]
+    if not ids:
+        return []
+    if USE_POSTGRES:
+        if not pool:
+            return []
+        async with pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    "SELECT endpoint, client_id, subscription_json FROM push_subscriptions WHERE client_id = ANY(%s)",
+                    (ids,),
+                )
+                rows = await cur.fetchall()
+                res = []
+                for row in rows:
+                    try:
+                        res.append({
+                            "endpoint": row[0],
+                            "client_id": row[1],
+                            "subscription": json.loads(row[2] or "{}"),
+                        })
+                    except Exception:
+                        pass
+                return res
+
+    db_data = _load_local_json()
+    subs = db_data.get("push_subscriptions", {})
+    id_set = set(ids)
+    return [
+        {
+            "endpoint": ep,
+            "client_id": rec.get("client_id", ""),
+            "subscription": rec.get("subscription", {}),
+        }
+        for ep, rec in subs.items()
+        if rec.get("client_id") in id_set and isinstance(rec.get("subscription"), dict)
+    ]
