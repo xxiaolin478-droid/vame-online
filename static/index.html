@@ -5625,8 +5625,11 @@
     }
 
     function renderRoomChatBoxes(messages) {
-      renderSingleChatBox("lobbyChatMessages", messages);
-      renderSingleChatBox("gameChatMessages", messages);
+      if (state && state.phase === "LOBBY") {
+        renderSingleChatBox("lobbyChatMessages", messages);
+      } else {
+        renderSingleChatBox("gameChatMessages", messages);
+      }
     }
 
     // --------- WebSocket接続 ---------
@@ -5971,12 +5974,29 @@
           const prevPhase = state ? state.phase : "";
           const prevPid = state ? state.currentPid : -1;
           const prevMatch = state ? state.matchCount : -1;
+          const prevChat = state ? (state.chatMessages || []) : [];
+          const prevActors = (state && state.settings && Array.isArray(state.settings.selectedActors)) ? state.settings.selectedActors : [];
+          const prevVoiceKey = state ? JSON.stringify((state.voicePeers || []).map(p => [p.id, p.muted])) : "";
 
+          const hasChatPayload = Array.isArray(msg.chatMessages);
           state = msg;
-          updateChatTargetSelectors();
+          if (!hasChatPayload) {
+            state.chatMessages = prevChat;
+          }
+          if (state.settings && state.settings.selectedActors === null) {
+            state.settings.selectedActors = prevActors;
+          }
+          state._skipChatRender = !hasChatPayload && prevPhase === state.phase;
+
+          if (prevPhase !== state.phase || !hasChatPayload === false) {
+            updateChatTargetSelectors();
+          }
           renderSystemStatusBar();
-          renderVoicePeersUI(state.voicePeers || []);
-          syncVoicePeerConnections(state.voicePeers || []);
+          const newVoiceKey = JSON.stringify((state.voicePeers || []).map(p => [p.id, p.muted]));
+          if (newVoiceKey !== prevVoiceKey) {
+            renderVoicePeersUI(state.voicePeers || []);
+            syncVoicePeerConnections(state.voicePeers || []);
+          }
 
           if (state.phase === "RESULT" && prevPhase !== "RESULT") {
             replayStepIndex = 0;
@@ -6249,7 +6269,9 @@
 
     function renderAll() {
       if (!state) return;
-      renderRoomChatBoxes(state.chatMessages);
+      if (!state._skipChatRender) {
+        renderRoomChatBoxes(state.chatMessages);
+      }
 
       if (state.phase === "LOBBY") {
         document.getElementById("homeView").classList.remove("hidden");
@@ -6379,6 +6401,7 @@
         forcePlay: false
       });
       resetSelection();
+      renderGame();
     }
 
     function changeReplayStep(delta) {
@@ -6812,6 +6835,7 @@
         forcePlay: false
       });
       resetSelection();
+      renderGame();
     }
 
     function forcePlayWildcard() {
@@ -6825,6 +6849,7 @@
         forcePlay: true
       });
       resetSelection();
+      renderGame();
     }
 
     function triggerSkip() {

@@ -541,19 +541,25 @@ def get_room_list_data(viewer_id: str = "", is_gm: bool = False, viewer_friends:
     return res
 
 
+async def _safe_ws_send(ws, text: str):
+    try:
+        await asyncio.wait_for(ws.send_text(text), timeout=3.0)
+    except Exception:
+        pass
+
+
 async def broadcast_room_list():
+    tasks = []
     for cid, u in list(connected_users.items()):
         ws = u.get("ws")
         if ws:
-            try:
-                is_gm = bool(u.get("is_gm", False))
-                f_set = set(u.get("friends", []))
-                visible_rooms = get_room_list_data(viewer_id=cid, is_gm=is_gm, viewer_friends=f_set)
-                await ws.send_text(
-                    json.dumps({"type": "ROOM_LIST", "rooms": visible_rooms}, ensure_ascii=False)
-                )
-            except Exception:
-                pass
+            is_gm = bool(u.get("is_gm", False))
+            f_set = set(u.get("friends", []))
+            visible_rooms = get_room_list_data(viewer_id=cid, is_gm=is_gm, viewer_friends=f_set)
+            payload = json.dumps({"type": "ROOM_LIST", "rooms": visible_rooms}, ensure_ascii=False)
+            tasks.append(_safe_ws_send(ws, payload))
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 async def broadcast_online_users():
@@ -571,13 +577,13 @@ async def broadcast_online_users():
         if u.get("ws") is not None
     ]
     payload = json.dumps({"type": "ONLINE_USERS", "users": user_list}, ensure_ascii=False)
-    for u in list(connected_users.values()):
-        ws = u.get("ws")
-        if ws:
-            try:
-                await ws.send_text(payload)
-            except Exception:
-                pass
+    tasks = [
+        _safe_ws_send(u["ws"], payload)
+        for u in list(connected_users.values())
+        if u.get("ws") is not None
+    ]
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 async def broadcast_ghost_events():
@@ -1472,7 +1478,7 @@ class GameRoom:
         self.record_turn_snapshot()
         self.schedule_turn_timer()
 
-    def get_state_for_client(self, client_id: str) -> dict:
+    def get_state_for_client(self, client_id: str, include_chat: bool = True, include_actors: bool = True) -> dict:
         my_pid = next(
             (i for i, p in enumerate(self.players) if p["id"] == client_id and not p.get("leftRoom")),
             -1,
@@ -1512,7 +1518,7 @@ class GameRoom:
         if self.turn_deadline_ts > 0 and self.phase == "PLAYING":
             rem_seconds = max(0, int(round(self.turn_deadline_ts - time.time())))
 
-        return {
+        res = {
             "type": "STATE",
             "roomId": self.room_id,
             "roomName": self.room_name,
@@ -1532,7 +1538,7 @@ class GameRoom:
                 "startHandSize": self.settings.get("startHandSize", 5),
                 "extraCard": self.settings.get("extraCard", 3),
                 "selectedCount": len(self.settings.get("selectedActors") or []),
-                "selectedActors": self.settings.get("selectedActors") or [],
+                "selectedActors": (self.settings.get("selectedActors") or []) if include_actors else None,
                 "customActors": self.custom_actors,
                 "aiList": self.ai_configs,
             },
@@ -1551,18 +1557,31 @@ class GameRoom:
             "logs": self.logs,
             "myMatchLikes": self.match_like_counts.get(client_id, 0),
             "maxMatchLikes": 50 if self.settings.get("endlessMode", False) else 10,
-            "chatMessages": filter_chat_for_client(self.chat_messages, client_id),
             "turnHistory": self.turn_history if self.phase == "RESULT" else [],
         }
+        if include_chat:
+            res["chatMessages"] = filter_chat_for_client(self.chat_messages, client_id)
+        return res
 
-    async def broadcast(self):
-        for cid, ws in list(self.connections.items()):
-            try:
-                await ws.send_text(json.dumps(self.get_state_for_client(cid), ensure_ascii=False))
-            except Exception:
-                pass
-        await broadcast_online_users()
-        await broadcast_room_list()
+    async def broadcast(self, include_lobby: bool = False, include_chat: bool = False):
+        full_sync = include_lobby or (self.phase != "PLAYING")
+        send_chat = include_chat or full_sync
+        send_actors = full_sync
+        tasks = [
+            _safe_ws_send(
+                ws,
+                json.dumps(
+                    self.get_state_for_client(cid, include_chat=send_chat, include_actors=send_actors),
+                    ensure_ascii=False,
+                ),
+            )
+            for cid, ws in list(self.connections.items())
+        ]
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        if full_sync:
+            asyncio.create_task(broadcast_online_users())
+            asyncio.create_task(broadcast_room_list())
 
     async def broadcast_chat_only(self):
         for cid, ws in list(self.connections.items()):
@@ -3396,7 +3415,7 @@ async def websocket_endpoint(ws: WebSocket):
                             if changed:
                                 current_room.add_chat("system", "システム", "", "ホストが次戦のルール・使用カード設定を更新しました", is_system=True)
                         await current_room.start_game()
-                        await current_room.broadcast()
+                        await current_room.broadcast(include_lobby=True, include_chat=True)
                         asyncio.create_task(run_ai_turns_if_needed(current_room))
 
                 elif action == "CHECK_ANIME" and current_room:
