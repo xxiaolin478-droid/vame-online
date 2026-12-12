@@ -228,7 +228,6 @@ for a1, a2, anime in unique_occurrences_full:
 actor_coactors_list_map: Dict[str, List[str]] = {
     a: list(co_set) for a, co_set in actor_total_coactors.items()
 }
-del actor_total_coactors
 META_JSON_BYTES: bytes = json.dumps(
     {
         "totalActors": len(all_actors),
@@ -1538,7 +1537,7 @@ class GameRoom:
                 "startHandSize": self.settings.get("startHandSize", 5),
                 "extraCard": self.settings.get("extraCard", 3),
                 "selectedCount": len(self.settings.get("selectedActors") or []),
-                "selectedActors": (self.settings.get("selectedActors") or []) if include_actors else None,
+                "selectedActors": self.settings.get("selectedActors") or [],
                 "customActors": self.custom_actors,
                 "aiList": self.ai_configs,
             },
@@ -1563,15 +1562,13 @@ class GameRoom:
             res["chatMessages"] = filter_chat_for_client(self.chat_messages, client_id)
         return res
 
-    async def broadcast(self, include_lobby: bool = False, include_chat: bool = False):
+    async def broadcast(self, include_lobby: bool = False, include_chat: bool = True):
         full_sync = include_lobby or (self.phase != "PLAYING")
-        send_chat = include_chat or full_sync
-        send_actors = full_sync
         tasks = [
             _safe_ws_send(
                 ws,
                 json.dumps(
-                    self.get_state_for_client(cid, include_chat=send_chat, include_actors=send_actors),
+                    self.get_state_for_client(cid, include_chat=True, include_actors=True),
                     ensure_ascii=False,
                 ),
             )
