@@ -1728,22 +1728,32 @@
       </div>
       <div>
         <div class="tut-step">
-          <strong>1. 基本ルール（同話共演）</strong>
-          手札の声優カードを場の声優カードに重ねて、2人が同じアニメ作品内で「同話共演」している作品を答えて手札を減らします。先に手札を0枚にしたプレイヤーの勝利です。
+          <strong>1. 基本ルール・勝利条件（通常 / エンドレス）</strong>
+          自分のターンに手札の声優カードを場の3枚のうち1枚に重ね、2人が<strong>同じアニメ作品内で「同話共演」</strong>している作品を答えます。<br>
+          ・<strong>通常ルール</strong>：手札を最初に0枚にしたプレイヤーが1位になります。出せるカードがない場合は、手札を1枚捨てて山札から1枚引く「スキップ（手札交換）」か、手札が1枚のときのみ「保持してスキップ」が選べます。<br>
+          ・<strong>エンドレスルール</strong>：カードを出すたびに山札から1枚補充され、手札が「初期手札＋取得可能枚数」に到達すると脱落します。山札（リフル上限含む）が尽きるまで生き残ったターン数や順位を競います。
         </div>
         <div class="tut-step">
-          <strong>2. 部屋の作成・参加・AI対戦</strong>
-          「公開中の部屋」から参加するか、「ルームを作成する」から自分の部屋を作成できます。AI人数を1人以上にすると、通常AIのほか自分やフレンドの再現AI（5回以上宣言したアニメを参照）を複数組み合わせて対戦できます。
+          <strong>2. 判定モード（選択 / 宣言）と強制出し</strong>
+          ・<strong>選択モード</strong>：2人の同話共演アニメ候補が一覧表示されるので、その中から1つ選んで出します。データに未登録の作品で出したいときは <code>[a]</code> キーまたは「未登録作品として強制出し」が使えます。<br>
+          ・<strong>宣言モード</strong>：候補は出ず、作品名を自分で入力して宣言します（入力補完あり）。宣言の妥当性はルーム内のプレイヤーや審判が確認します。
         </div>
         <div class="tut-step">
-          <strong>3. プロフィール・称号・切断時の代打ち</strong>
-          「プロフィール・戦績・設定」からアイコン・名前・自己紹介・称号（最大3枠）や戦績の公開設定を変更できます。使用カード200枚以上の部屋ではアニメ・声優称号が進みます。<br>
-          対戦中に通信が1分間途切れるとゴーストAIが代打ちを引き継ぎ、さらに3分間応答がない場合は自動退室となります。
+          <strong>3. キーボード操作＆対戦ログのいいね</strong>
+          ・<code>[1]〜[9]</code> で手札・場・アニメ候補を選択、<code>[0]</code> でスキップ、<code>[a]</code> で強制出し、<code>[Esc]</code> で選択解除ができます。<br>
+          ・対戦ログにある他のプレイヤーの行動には <strong>👍 いいね</strong> を送れます（1試合あたり通常10回・エンドレス50回まで）。いいねされるとリアルタイム通知が届き、関連実績も解放されます。
         </div>
         <div class="tut-step">
-          <strong>4. チャット・通話・引き継ぎ</strong>
-          ロビー全体チャットは24時間で自動削除されます。<code>@</code> でメンション、宛先選択で2人だけの内緒チャット、<code>@GM 内容</code>
-          でGMへの連絡が可能です。ルーム内では音声通話も利用できます。
+          <strong>4. デッキ作成・共有コード・AI・実績</strong>
+          ・使用カードを<strong>200枚以上</strong>にして対戦すると、アニメ・声優の使用回数や実績称号（緑・青・銀・金・赤）が記録され、プレイヤーLvも上がります。<br>
+          ・<strong>お気に入りデッキ / 共有コード</strong>：選んだカードセットをお気に入り保存（最大5件）したり、<code>VADECK</code> コードを発行して他人に共有・読込できます。<br>
+          ・<strong>AI・再現AI（ゴースト）</strong>：強さ%を指定する通常AIのほか、5回以上宣言したアニメの傾向を学習した自分やフレンドの再現AIと対戦できます。
+        </div>
+        <div class="tut-step">
+          <strong>5. 切断対策・チャット・音声通話・引き継ぎ</strong>
+          ・対戦中に1分間応答が途切れるとゴーストAIが代打ちを引き継ぎ、さらに3分間応答がない場合は自動退室します。再接続すれば操作を取り戻せます。<br>
+          ・ロビー全体チャットは24時間で自動削除されます。<code>@名前</code> でメンション、宛先選択で内緒チャット、<code>@GM 内容</code> でGM連絡、メッセージ下の <code>😊+</code> で絵文字リアクションができます。ルーム内では音声通話も利用可能です。<br>
+          ・端末変更やブラウザデータ消去に備え、「プロフィール・戦績・設定」に表示される<strong>IDと引き継ぎコード（8桁）</strong>を控えておくと、いつでもアカウントを復元できます。
         </div>
         <button type="button" class="btn btn-primary btn-sm" onclick="closeTutorialModal()">閉じる</button>
       </div>
@@ -1826,7 +1836,8 @@
               <input type="file" accept="image/*" multiple class="hidden"
                 onchange="sendChatPhotos(event, 'homeChatTargetSelect')" />
             </label>
-            <textarea id="homeChatInput" rows="1" placeholder="メッセージを入力..." oninput="handleChatInput('homeChatInput')"
+            <textarea id="homeChatInput" rows="1" placeholder="メッセージを入力..."
+              oninput="handleChatInput('homeChatInput')"
               onkeydown="handleChatKeydown(event, 'homeChatInput', 'homeChatTargetSelect')"></textarea>
             <button type="button" class="btn btn-primary btn-sm" style="width:auto;"
               onclick="sendChat('homeChatInput', 'homeChatTargetSelect')">送信</button>
@@ -1852,8 +1863,8 @@
 
           <div class="form-row">
             <label>AI人数（0〜10人）</label>
-            <input type="number" id="aiCountInput" value="0" min="0" max="10" oninput="renderAiConfigs(false)"
-              onchange="renderAiConfigs(false)" />
+            <input type="number" id="aiCountInput" value="0" min="0" max="10"
+              oninput="renderAiConfigs(false)" onchange="renderAiConfigs(false)" />
           </div>
           <div id="aiConfigContainer"></div>
 
@@ -1911,58 +1922,45 @@
               <input type="number" id="extraCardInput" value="3" min="1" max="5" />
             </div>
 
-            <!-- お気に入りデッキセット -->
-            <div class="sub-panel">
-              <div class="sub-panel-title">お気に入りデッキ（最大5件）</div>
-              <div id="homeDeckConnectivityPreview"
-                style="font-size:0.74rem;color:#1e40af;background:#eff6ff;padding:4px 7px;border-radius:4px;margin-bottom:6px;">
-                現在の平均接続数: 計算中...
+            <!-- お気に入り＆共有コード（コンパクト統合） -->
+            <div class="sub-panel" style="padding:7px 9px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;flex-wrap:wrap;">
+                <span class="sub-panel-title" style="margin:0;">デッキ保存・共有</span>
+                <span id="homeDeckConnectivityPreview" style="font-size:0.72rem;color:#1e40af;background:#eff6ff;padding:2px 6px;border-radius:4px;">平均接続: 計算中...</span>
               </div>
-              <div class="inline-add-row" style="margin-bottom:6px;">
-                <input type="text" id="favDeckTitleInput" placeholder="デッキ名（例: 200枚環境）" maxlength="30" />
+              <div class="inline-add-row" style="margin-bottom:5px;">
+                <input type="text" id="favDeckTitleInput" placeholder="お気に入り名で保存..." maxlength="30" />
                 <button type="button" class="btn btn-outline btn-xs" onclick="saveCurrentAsFavoriteDeck()">保存</button>
               </div>
-              <div id="favoriteDecksQuickList" style="display:flex;flex-direction:column;gap:4px;"></div>
-            </div>
-
-            <!-- カスタムデッキ共有コード -->
-            <div class="sub-panel">
-              <div class="sub-panel-title">デッキ共有コード</div>
-              <div style="display:flex; gap:6px; margin-bottom:6px;">
-                <button type="button" class="btn btn-outline btn-xs"
-                  onclick="exportDeckShareCode(false)">現在の選択をコピー</button>
-              </div>
+              <div id="favoriteDecksQuickList" style="display:flex;flex-direction:column;gap:3px;margin-bottom:5px;"></div>
               <div class="inline-add-row">
-                <input type="text" id="importDeckCodeInput" placeholder="VADECK:... を貼り付け" />
+                <button type="button" class="btn btn-outline btn-xs" onclick="exportDeckShareCode(false)" style="white-space:nowrap;">コード発行</button>
+                <input type="text" id="importDeckCodeInput" placeholder="VADECK:... を貼付" onkeydown="if(event.key==='Enter'){event.preventDefault();importDeckShareCode(false);}" />
                 <button type="button" class="btn btn-outline btn-xs" onclick="importDeckShareCode(false)">読込</button>
               </div>
             </div>
 
             <!-- 使用するカード選択 -->
             <div class="form-row" style="margin-bottom:0;">
-              <label>使用するカード（選択中: <span id="selectedActorCountSpan" style="color:var(--primary);">0</span> / <span
+              <label>使用するカード（<span id="selectedActorCountSpan" style="color:var(--primary);">0</span>/<span
                   id="maxActorSpan">0</span>枚）<span id="deck200HintSpan" style="font-size:0.72rem;"></span></label>
-              <div class="actor-selector-box">
-                <div class="sub-panel">
-                  <div class="sub-panel-title">一時カードを作成</div>
-                  <div class="inline-add-row">
-                    <input type="text" id="customActorInput" placeholder="追加したい名前を入力..."
-                      onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomActorFromInput();}" />
-                    <button type="button" class="btn btn-outline btn-xs" onclick="addCustomActorFromInput()">追加</button>
+              <div class="actor-selector-box" style="padding:7px;">
+                <details class="sub-panel" style="padding:5px 8px;margin-bottom:6px;">
+                  <summary style="font-size:0.77rem;font-weight:bold;cursor:pointer;color:#334155;">＋ 一時カード・一括コピペ追加</summary>
+                  <div style="margin-top:6px;">
+                    <div class="inline-add-row" style="margin-bottom:5px;">
+                      <input type="text" id="customActorInput" placeholder="一時カード名を追加..."
+                        onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomActorFromInput();}" />
+                      <button type="button" class="btn btn-outline btn-xs" onclick="addCustomActorFromInput()">追加</button>
+                    </div>
+                    <div class="custom-chip-list" id="customActorChipList" style="margin-bottom:5px;"></div>
+                    <textarea id="pasteActorsTextarea" rows="2" placeholder="改行区切りで一括入力..."></textarea>
+                    <div style="display:flex; gap:5px; margin-top:4px;">
+                      <button type="button" class="btn btn-outline btn-xs" onclick="applyPastedActors(false)">選択に追加</button>
+                      <button type="button" class="btn btn-outline btn-xs" onclick="applyPastedActors(true)">リストのみに置換</button>
+                    </div>
                   </div>
-                  <div class="custom-chip-list" id="customActorChipList"></div>
-                </div>
-
-                <div class="sub-panel">
-                  <div class="sub-panel-title">コピペ一括選択・作成</div>
-                  <textarea id="pasteActorsTextarea" rows="3" placeholder="改行区切りで入力..."></textarea>
-                  <div style="display:flex; gap:6px; margin-top:5px;">
-                    <button type="button" class="btn btn-outline btn-xs"
-                      onclick="applyPastedActors(false)">選択に追加</button>
-                    <button type="button" class="btn btn-outline btn-xs"
-                      onclick="applyPastedActors(true)">リストのみに置換</button>
-                  </div>
-                </div>
+                </details>
 
                 <input type="text" id="actorSearchInput" placeholder="声優名・アニメ名で検索..."
                   oninput="debouncedRenderActorChecklist()" />
@@ -1993,11 +1991,7 @@
         <div class="card-box">
           <h2>公開中の部屋（<span id="roomCountSpan">0</span>部屋）</h2>
           <p class="alert-msg" id="homeError" style="margin-bottom:6px;"></p>
-          <div id="roomListContainer">
-            <div
-              style="text-align:center;padding:22px 12px;color:var(--muted);background:#f8fafc;border:1px dashed var(--border);border-radius:6px;font-size:0.83rem;">
-              公開中の部屋を読み込み中...</div>
-          </div>
+          <div id="roomListContainer"><div style="text-align:center;padding:22px 12px;color:var(--muted);background:#f8fafc;border:1px dashed var(--border);border-radius:6px;font-size:0.83rem;">公開中の部屋を読み込み中...</div></div>
         </div>
       </div>
 
@@ -2097,10 +2091,8 @@
       <div id="gmInGameControlBox" class="gm-box hidden" style="margin-top:0; margin-bottom:9px;">
         <div style="font-weight:bold; font-size:0.81rem; color:#92400e; margin-bottom:5px;">GM盤面操作</div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-outline btn-xs"
-            onclick="gmRoomControl('FORCE_SKIP_TURN')">手番強制スキップ</button>
-          <button type="button" class="btn btn-outline btn-xs"
-            onclick="gmRoomControl('SHUFFLE_FIELD')">場の3枚をシャッフル</button>
+          <button type="button" class="btn btn-outline btn-xs" onclick="gmRoomControl('FORCE_SKIP_TURN')">手番強制スキップ</button>
+          <button type="button" class="btn btn-outline btn-xs" onclick="gmRoomControl('SHUFFLE_FIELD')">場の3枚をシャッフル</button>
           <button type="button" class="btn btn-outline btn-xs" onclick="gmPromptSetFieldCard()">場のカード指定変更</button>
         </div>
       </div>
@@ -2232,53 +2224,40 @@
             </div>
             <div id="rmAiConfigContainer"></div>
 
-            <!-- 次戦設定でもお気に入りデッキセットを使用可能に -->
-            <div class="sub-panel">
-              <div class="sub-panel-title">お気に入りデッキからセット</div>
-              <div id="rmDeckConnectivityPreview"
-                style="font-size:0.74rem;color:#1e40af;background:#eff6ff;padding:4px 7px;border-radius:4px;margin-bottom:6px;">
-                現在の平均接続数: 計算中...
+            <!-- 次戦設定お気に入り＆共有コード（コンパクト統合） -->
+            <div class="sub-panel" style="padding:7px 9px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;flex-wrap:wrap;">
+                <span class="sub-panel-title" style="margin:0;">デッキ読込・共有</span>
+                <span id="rmDeckConnectivityPreview" style="font-size:0.72rem;color:#1e40af;background:#eff6ff;padding:2px 6px;border-radius:4px;">平均接続: 計算中...</span>
               </div>
-              <div id="rmFavoriteDecksQuickList" style="display:flex;flex-direction:column;gap:4px;"></div>
-            </div>
-
-            <div class="sub-panel">
-              <div class="sub-panel-title">デッキ共有コード</div>
-              <div style="display:flex; gap:6px; margin-bottom:6px;">
-                <button type="button" class="btn btn-outline btn-xs"
-                  onclick="exportDeckShareCode(true)">現在の選択をコピー</button>
-              </div>
+              <div id="rmFavoriteDecksQuickList" style="display:flex;flex-direction:column;gap:3px;margin-bottom:5px;"></div>
               <div class="inline-add-row">
-                <input type="text" id="rmImportDeckCodeInput" placeholder="VADECK:... を貼り付け" />
+                <button type="button" class="btn btn-outline btn-xs" onclick="exportDeckShareCode(true)" style="white-space:nowrap;">コード発行</button>
+                <input type="text" id="rmImportDeckCodeInput" placeholder="VADECK:... を貼付" onkeydown="if(event.key==='Enter'){event.preventDefault();importDeckShareCode(true);}" />
                 <button type="button" class="btn btn-outline btn-xs" onclick="importDeckShareCode(true)">読込</button>
               </div>
             </div>
 
             <div class="form-row" style="margin-bottom:0;">
-              <label>使用するカード（選択中: <span id="rmSelectedActorCountSpan" style="color:var(--primary);">0</span> / <span
+              <label>使用するカード（<span id="rmSelectedActorCountSpan" style="color:var(--primary);">0</span>/<span
                   id="rmMaxActorSpan">0</span>枚）</label>
-              <div class="actor-selector-box">
-                <div class="sub-panel">
-                  <div class="sub-panel-title">一時カードを作成</div>
-                  <div class="inline-add-row">
-                    <input type="text" id="rmCustomActorInput" placeholder="追加したい名前を入力..."
-                      onkeydown="if(event.key==='Enter'){event.preventDefault();addRmCustomActorFromInput();}" />
-                    <button type="button" class="btn btn-outline btn-xs"
-                      onclick="addRmCustomActorFromInput()">追加</button>
+              <div class="actor-selector-box" style="padding:7px;">
+                <details class="sub-panel" style="padding:5px 8px;margin-bottom:6px;">
+                  <summary style="font-size:0.77rem;font-weight:bold;cursor:pointer;color:#334155;">＋ 一時カード・一括コピペ追加</summary>
+                  <div style="margin-top:6px;">
+                    <div class="inline-add-row" style="margin-bottom:5px;">
+                      <input type="text" id="rmCustomActorInput" placeholder="一時カード名を追加..."
+                        onkeydown="if(event.key==='Enter'){event.preventDefault();addRmCustomActorFromInput();}" />
+                      <button type="button" class="btn btn-outline btn-xs" onclick="addRmCustomActorFromInput()">追加</button>
+                    </div>
+                    <div class="custom-chip-list" id="rmCustomActorChipList" style="margin-bottom:5px;"></div>
+                    <textarea id="rmPasteActorsTextarea" rows="2" placeholder="改行区切りで一括入力..."></textarea>
+                    <div style="display:flex; gap:5px; margin-top:4px;">
+                      <button type="button" class="btn btn-outline btn-xs" onclick="applyRmPastedActors(false)">選択に追加</button>
+                      <button type="button" class="btn btn-outline btn-xs" onclick="applyRmPastedActors(true)">リストのみに置換</button>
+                    </div>
                   </div>
-                  <div class="custom-chip-list" id="rmCustomActorChipList"></div>
-                </div>
-
-                <div class="sub-panel">
-                  <div class="sub-panel-title">コピペ一括選択・作成</div>
-                  <textarea id="rmPasteActorsTextarea" rows="2" placeholder="改行区切りで入力..."></textarea>
-                  <div style="display:flex; gap:6px; margin-top:5px;">
-                    <button type="button" class="btn btn-outline btn-xs"
-                      onclick="applyRmPastedActors(false)">選択に追加</button>
-                    <button type="button" class="btn btn-outline btn-xs"
-                      onclick="applyRmPastedActors(true)">リストのみに置換</button>
-                  </div>
-                </div>
+                </details>
 
                 <input type="text" id="rmActorSearchInput" placeholder="声優名・アニメ名で検索..."
                   oninput="debouncedRenderRmActorChecklist()" />
@@ -2307,8 +2286,7 @@
     </div>
   </main>
 
-  <div id="voiceAudioContainer"
-    style="position:absolute;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;"></div>
+  <div id="voiceAudioContainer" style="position:absolute;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;"></div>
 
   <script>
     const DEFAULT_AVATAR = "data:image/svg+xml;utf8," + encodeURIComponent(
@@ -2911,43 +2889,79 @@
     }
 
     // --------- カスタムデッキ共有コード＆お気に入りデッキセット ---------
+    function _bytesToBase64(bytes) {
+      let bin = "";
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+      }
+      return btoa(bin);
+    }
+
+    function _base64ToBytes(b64) {
+      let clean = String(b64 || "").replace(/\s+/g, "").replace(/[\u200B-\u200D\uFEFF]/g, "");
+      clean = clean.replace(/-/g, "+").replace(/_/g, "/");
+      while (clean.length % 4 !== 0) clean += "=";
+      const bin = atob(clean);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return bytes;
+    }
+
+    async function _decompressWithFormat(bytes, fmt) {
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream(fmt));
+      const text = await new Response(stream).text();
+      return JSON.parse(text);
+    }
+
     async function encodeDeckCode(actorsArray, customArray) {
       const payload = JSON.stringify({ a: actorsArray, c: customArray });
       if (typeof CompressionStream !== "undefined") {
-        const stream = new Blob([payload]).stream().pipeThrough(new CompressionStream("deflate-raw"));
-        const buf = await new Response(stream).arrayBuffer();
-        const bytes = new Uint8Array(buf);
-        let bin = "";
-        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-        return "VADECK1:" + btoa(bin);
-      } else {
-        const utf8Bytes = new TextEncoder().encode(payload);
-        let bin = "";
-        for (let i = 0; i < utf8Bytes.length; i++) bin += String.fromCharCode(utf8Bytes[i]);
-        return "VADECK0:" + btoa(bin);
+        for (const [fmt, prefix] of [["gzip", "VADECK2:"], ["deflate-raw", "VADECK1:"], ["deflate", "VADECK2:"]]) {
+          try {
+            const stream = new Blob([payload]).stream().pipeThrough(new CompressionStream(fmt));
+            const buf = await new Response(stream).arrayBuffer();
+            return prefix + _bytesToBase64(new Uint8Array(buf));
+          } catch (_) {}
+        }
       }
+      const utf8Bytes = new TextEncoder().encode(payload);
+      return "VADECK0:" + _bytesToBase64(utf8Bytes);
     }
 
     async function decodeDeckCode(rawCode) {
-      const code = String(rawCode || "").trim();
-      if (code.startsWith("VADECK1:")) {
-        if (typeof DecompressionStream === "undefined") {
-          throw new Error("このブラウザは圧縮コードの展開に対応していません。");
-        }
-        const bin = atob(code.slice(8));
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-        const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-        const text = await new Response(stream).text();
-        return JSON.parse(text);
-      } else if (code.startsWith("VADECK0:")) {
-        const bin = atob(code.slice(8));
-        const bytes = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const rawStr = String(rawCode || "").trim();
+      if (!rawStr) {
+        throw new Error("デッキ共有コードを入力してください。");
+      }
+      if (rawStr.startsWith("{")) {
+        return JSON.parse(rawStr);
+      }
+      const matched = rawStr.match(/VADECK([012]):\s*([A-Za-z0-9+/=_\-\s]+)/);
+      if (!matched) {
+        throw new Error("無効なデッキ共有コードです（VADECK0:/VADECK1:/VADECK2: で始まるコードを入力してください）。");
+      }
+      const ver = matched[1];
+      const bytes = _base64ToBytes(matched[2]);
+      if (ver === "0") {
         const text = new TextDecoder().decode(bytes);
         return JSON.parse(text);
       }
-      throw new Error("無効なデッキ共有コードです（VADECK: で始まるコードを入力してください）。");
+      if (typeof DecompressionStream === "undefined") {
+        throw new Error("このブラウザは圧縮コードの展開に対応していません。");
+      }
+      const tryFormats = (ver === "2")
+        ? ["gzip", "deflate", "deflate-raw"]
+        : ["deflate-raw", "deflate", "gzip"];
+      let lastErr = null;
+      for (const fmt of tryFormats) {
+        try {
+          return await _decompressWithFormat(bytes, fmt);
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      throw new Error("デッキ共有コードの展開に失敗しました（コードが途中で切れていないか確認してください）。" + (lastErr ? "" : ""));
     }
 
     async function applyDeckCodeToTarget(rawCode, isRematch) {
@@ -5590,8 +5604,8 @@
           const pickerOpen = (openReactionPickerKey === (boxId + ":" + m.msgId));
           const pickerHtml = pickerOpen
             ? '<div class="chat-react-picker">' + CHAT_REACTION_EMOJIS.map(em =>
-              '<button type="button" class="chat-react-choice" data-mid="' + escapeHtml(m.msgId) + '" data-emoji="' + escapeHtml(em) + '" data-global="' + isGlobalBox + '" onclick="sendChatReaction(this.dataset.mid, this.dataset.emoji, this.dataset.global)">' + em + '</button>'
-            ).join("") + '</div>'
+                '<button type="button" class="chat-react-choice" data-mid="' + escapeHtml(m.msgId) + '" data-emoji="' + escapeHtml(em) + '" data-global="' + isGlobalBox + '" onclick="sendChatReaction(this.dataset.mid, this.dataset.emoji, this.dataset.global)">' + em + '</button>'
+              ).join("") + '</div>'
             : "";
           reactionsHtml = '<div class="chat-reactions-row">' + pills +
             '<button type="button" class="chat-react-add-btn" title="リアクションを追加" data-box="' + escapeHtml(boxId) + '" data-mid="' + escapeHtml(m.msgId) + '" onclick="toggleReactionPicker(this.dataset.box, this.dataset.mid)">😊+</button>' +
@@ -6042,8 +6056,8 @@
       if (document.visibilityState === "visible") {
         if (!ws || ws.readyState !== WebSocket.OPEN) {
           initServiceWorker();
-          updateNotifToggleBtn();
-          connectWebSocket();
+    updateNotifToggleBtn();
+    connectWebSocket();
         } else if (activeRoomId) {
           ws.send(JSON.stringify({
             action: "RECONNECT",
