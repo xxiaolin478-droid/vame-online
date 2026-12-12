@@ -1532,6 +1532,133 @@
       font-size: 0.79rem;
     }
 
+    .log-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 2px 0;
+    }
+
+    .log-text {
+      flex: 1;
+      min-width: 0;
+      word-break: break-word;
+    }
+
+    .log-like-btn {
+      flex-shrink: 0;
+      background: rgba(255, 255, 255, 0.08);
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 999px;
+      padding: 1px 7px;
+      font-size: 0.72rem;
+      cursor: pointer;
+      line-height: 1.3;
+    }
+
+    .log-like-btn:hover:not(:disabled) {
+      background: rgba(59, 130, 246, 0.25);
+      border-color: #60a5fa;
+      color: #fff;
+    }
+
+    .log-like-btn.liked {
+      background: rgba(59, 130, 246, 0.35);
+      border-color: #60a5fa;
+      color: #fff;
+      font-weight: bold;
+    }
+
+    .log-like-btn:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+
+    .log-like-count {
+      flex-shrink: 0;
+      font-size: 0.72rem;
+      color: #93c5fd;
+      padding: 1px 5px;
+    }
+
+    .chat-reactions-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px;
+      margin-top: 5px;
+      position: relative;
+    }
+
+    .chat-react-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      padding: 1px 7px;
+      font-size: 0.74rem;
+      cursor: pointer;
+      color: #334155;
+      line-height: 1.35;
+    }
+
+    .chat-react-pill:hover {
+      background: #e2e8f0;
+    }
+
+    .chat-react-pill.active {
+      background: #dbeafe;
+      border-color: #3b82f6;
+      color: #1d4ed8;
+      font-weight: bold;
+    }
+
+    .chat-react-add-btn {
+      background: transparent;
+      border: 1px dashed #cbd5e1;
+      border-radius: 999px;
+      padding: 1px 6px;
+      font-size: 0.72rem;
+      color: #64748b;
+      cursor: pointer;
+      line-height: 1.35;
+    }
+
+    .chat-react-add-btn:hover {
+      background: #f8fafc;
+      color: #0f172a;
+      border-color: #94a3b8;
+    }
+
+    .chat-react-picker {
+      display: flex;
+      gap: 3px;
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      padding: 2px 6px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+    }
+
+    .chat-react-choice {
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      font-size: 0.92rem;
+      padding: 1px 3px;
+      border-radius: 4px;
+      line-height: 1.2;
+    }
+
+    .chat-react-choice:hover {
+      background: #eff6ff;
+      transform: scale(1.12);
+    }
+
     .ban-overlay {
       position: fixed;
       inset: 0;
@@ -1615,7 +1742,8 @@
         </div>
         <div class="tut-step">
           <strong>4. チャット・通話・引き継ぎ</strong>
-          ロビー全体チャットは24時間で自動削除されます。<code>@</code> でメンション、宛先選択で2人だけの内緒チャット、<code>@GM 内容</code> でGMへの連絡が可能です。ルーム内では音声通話も利用できます。
+          ロビー全体チャットは24時間で自動削除されます。<code>@</code> でメンション、宛先選択で2人だけの内緒チャット、<code>@GM 内容</code>
+          でGMへの連絡が可能です。ルーム内では音声通話も利用できます。
         </div>
         <button type="button" class="btn btn-primary btn-sm" onclick="closeTutorialModal()">閉じる</button>
       </div>
@@ -1698,8 +1826,7 @@
               <input type="file" accept="image/*" multiple class="hidden"
                 onchange="sendChatPhotos(event, 'homeChatTargetSelect')" />
             </label>
-            <textarea id="homeChatInput" rows="1" placeholder="メッセージを入力..."
-              oninput="handleChatInput('homeChatInput')"
+            <textarea id="homeChatInput" rows="1" placeholder="メッセージを入力..." oninput="handleChatInput('homeChatInput')"
               onkeydown="handleChatKeydown(event, 'homeChatInput', 'homeChatTargetSelect')"></textarea>
             <button type="button" class="btn btn-primary btn-sm" style="width:auto;"
               onclick="sendChat('homeChatInput', 'homeChatTargetSelect')">送信</button>
@@ -1725,8 +1852,8 @@
 
           <div class="form-row">
             <label>AI人数（0〜10人）</label>
-            <input type="number" id="aiCountInput" value="0" min="0" max="10"
-              oninput="renderAiConfigs(false)" onchange="renderAiConfigs(false)" />
+            <input type="number" id="aiCountInput" value="0" min="0" max="10" oninput="renderAiConfigs(false)"
+              onchange="renderAiConfigs(false)" />
           </div>
           <div id="aiConfigContainer"></div>
 
@@ -1802,7 +1929,8 @@
             <div class="sub-panel">
               <div class="sub-panel-title">デッキ共有コード</div>
               <div style="display:flex; gap:6px; margin-bottom:6px;">
-                <button type="button" class="btn btn-outline btn-xs" onclick="exportDeckShareCode(false)">現在の選択をコピー</button>
+                <button type="button" class="btn btn-outline btn-xs"
+                  onclick="exportDeckShareCode(false)">現在の選択をコピー</button>
               </div>
               <div class="inline-add-row">
                 <input type="text" id="importDeckCodeInput" placeholder="VADECK:... を貼り付け" />
@@ -1865,7 +1993,11 @@
         <div class="card-box">
           <h2>公開中の部屋（<span id="roomCountSpan">0</span>部屋）</h2>
           <p class="alert-msg" id="homeError" style="margin-bottom:6px;"></p>
-          <div id="roomListContainer"><div style="text-align:center;padding:22px 12px;color:var(--muted);background:#f8fafc;border:1px dashed var(--border);border-radius:6px;font-size:0.83rem;">公開中の部屋を読み込み中...</div></div>
+          <div id="roomListContainer">
+            <div
+              style="text-align:center;padding:22px 12px;color:var(--muted);background:#f8fafc;border:1px dashed var(--border);border-radius:6px;font-size:0.83rem;">
+              公開中の部屋を読み込み中...</div>
+          </div>
         </div>
       </div>
 
@@ -1965,8 +2097,10 @@
       <div id="gmInGameControlBox" class="gm-box hidden" style="margin-top:0; margin-bottom:9px;">
         <div style="font-weight:bold; font-size:0.81rem; color:#92400e; margin-bottom:5px;">GM盤面操作</div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-outline btn-xs" onclick="gmRoomControl('FORCE_SKIP_TURN')">手番強制スキップ</button>
-          <button type="button" class="btn btn-outline btn-xs" onclick="gmRoomControl('SHUFFLE_FIELD')">場の3枚をシャッフル</button>
+          <button type="button" class="btn btn-outline btn-xs"
+            onclick="gmRoomControl('FORCE_SKIP_TURN')">手番強制スキップ</button>
+          <button type="button" class="btn btn-outline btn-xs"
+            onclick="gmRoomControl('SHUFFLE_FIELD')">場の3枚をシャッフル</button>
           <button type="button" class="btn btn-outline btn-xs" onclick="gmPromptSetFieldCard()">場のカード指定変更</button>
         </div>
       </div>
@@ -2015,7 +2149,10 @@
       <!-- 対戦ログ＆チャット -->
       <div class="grid-2">
         <div class="card-box">
-          <h2>対戦ログ</h2>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+            <h2 style="margin:0;">対戦ログ</h2>
+            <span id="matchLikesRemainBadge" style="font-size:0.75rem;color:var(--muted);"></span>
+          </div>
           <div class="log-box" id="logBox" style="height:200px;"></div>
         </div>
 
@@ -2108,7 +2245,8 @@
             <div class="sub-panel">
               <div class="sub-panel-title">デッキ共有コード</div>
               <div style="display:flex; gap:6px; margin-bottom:6px;">
-                <button type="button" class="btn btn-outline btn-xs" onclick="exportDeckShareCode(true)">現在の選択をコピー</button>
+                <button type="button" class="btn btn-outline btn-xs"
+                  onclick="exportDeckShareCode(true)">現在の選択をコピー</button>
               </div>
               <div class="inline-add-row">
                 <input type="text" id="rmImportDeckCodeInput" placeholder="VADECK:... を貼り付け" />
@@ -2169,17 +2307,82 @@
     </div>
   </main>
 
-  <div id="voiceAudioContainer" style="position:absolute;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;"></div>
+  <div id="voiceAudioContainer"
+    style="position:absolute;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;"></div>
 
   <script>
     const DEFAULT_AVATAR = "data:image/svg+xml;utf8," + encodeURIComponent(
       '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="#cbd5e1"/><circle cx="32" cy="24" r="12" fill="#64748b"/><path d="M12 58c0-11 9-18 20-18s20 7 20 18" fill="#64748b"/></svg>'
     );
 
-    let clientId = localStorage.getItem("va_client_id");
+    function getCookieValue(name) {
+      const m = document.cookie.match(new RegExp("(?:^|; )" + name.replace(/[.$?*|{}()[\]\\/+^]/g, "\\$&") + "=([^;]*)"));
+      return m ? decodeURIComponent(m[1]) : "";
+    }
+
+    function saveClientIdAll(id) {
+      if (!id) return;
+      try { localStorage.setItem("va_client_id", id); } catch (e) { }
+      try {
+        document.cookie = "va_client_id=" + encodeURIComponent(id) + "; max-age=315360000; path=/; SameSite=Lax";
+      } catch (e) { }
+      try {
+        if ("indexedDB" in window) {
+          const req = indexedDB.open("va_account_backup", 1);
+          req.onupgradeneeded = () => {
+            if (!req.result.objectStoreNames.contains("kv")) req.result.createObjectStore("kv");
+          };
+          req.onsuccess = () => {
+            try {
+              const tx = req.result.transaction("kv", "readwrite");
+              tx.objectStore("kv").put(id, "va_client_id");
+            } catch (e2) { }
+          };
+        }
+      } catch (e) { }
+    }
+
+    let clientId = "";
+    try { clientId = localStorage.getItem("va_client_id") || ""; } catch (e) { }
+    if (!clientId) {
+      clientId = getCookieValue("va_client_id") || "";
+    }
+    const isFreshGeneratedCid = !clientId;
     if (!clientId) {
       clientId = "c_" + Math.random().toString(36).slice(2, 10);
-      localStorage.setItem("va_client_id", clientId);
+    }
+    saveClientIdAll(clientId);
+
+    // localStorage・Cookie両方が消えていた場合でもIndexedDBから復元する
+    if (isFreshGeneratedCid && "indexedDB" in window) {
+      try {
+        const req = indexedDB.open("va_account_backup", 1);
+        req.onupgradeneeded = () => {
+          if (!req.result.objectStoreNames.contains("kv")) req.result.createObjectStore("kv");
+        };
+        req.onsuccess = () => {
+          try {
+            const tx = req.result.transaction("kv", "readonly");
+            const g = tx.objectStore("kv").get("va_client_id");
+            g.onsuccess = () => {
+              if (g.result && typeof g.result === "string" && g.result !== clientId && g.result.startsWith("c_")) {
+                clientId = g.result;
+                saveClientIdAll(clientId);
+                if (ws && ws.readyState === WebSocket.OPEN) {
+                  ws.send(JSON.stringify({
+                    action: "REGISTER_USER",
+                    clientId,
+                    playerName: getCurrentPlayerName(),
+                    avatar: savedAvatar,
+                    gmKey: savedGmKey,
+                    isFirstLogin: false
+                  }));
+                }
+              }
+            };
+          } catch (e2) { }
+        };
+      } catch (e) { }
     }
 
     let savedName = localStorage.getItem("va_player_name");
@@ -3451,6 +3654,11 @@
           '<div class="stat-box"><div class="num">' + (st.wins || 0) + '</div><div class="lbl">1位獲得</div></div>' +
           '<div class="stat-box"><div class="num">' + (st.winRate || 0) + '%</div><div class="lbl">1位率</div></div>' +
           '<div class="stat-box"><div class="num">' + (st.avgRank || "-") + '</div><div class="lbl">平均順位</div></div>' +
+          '</div>' +
+          '<div class="stat-grid-4" style="grid-template-columns:repeat(3,1fr);margin-top:-2px;">' +
+          '<div class="stat-box"><div class="num">' + (st.maxEndlessTurns || 0) + '</div><div class="lbl">エンドレス最高生存</div></div>' +
+          '<div class="stat-box"><div class="num">' + (st.likesGiven || 0) + '</div><div class="lbl">いいねした数</div></div>' +
+          '<div class="stat-box"><div class="num">' + (st.likesReceived || 0) + '</div><div class="lbl">いいねされた数</div></div>' +
           '</div>';
       } else {
         html += '<div class="replay-section-box" style="font-size:0.8rem;color:var(--muted);text-align:center;">対人戦績サマリーは非公開に設定されています</div>';
@@ -3498,7 +3706,10 @@
 
         html += '<div class="replay-section-box" style="margin-bottom:0;">' +
           '<div class="replay-sub-title">端末間データ引き継ぎ（ID + 合言葉コード）</div>' +
-          '<div style="font-size:0.73rem;color:#334155;margin-bottom:5px;">現在のID: <strong>' + escapeHtml(prof.clientId) + '</strong></div>' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:5px;">' +
+          '<span style="font-size:0.73rem;color:#334155;">現在のID: <strong>' + escapeHtml(prof.clientId) + '</strong></span>' +
+          '<button type="button" class="btn btn-outline btn-xs" style="width:auto;" onclick="copyAccountBackupInfo()">ID・コードをコピー</button>' +
+          '</div>' +
           '<div class="inline-add-row" style="margin-bottom:6px;">' +
           '<input type="text" id="pmTransferCodeInput" value="' + escapeHtml(prof.transferCode || "") + '" placeholder="任意の引き継ぎコード（4〜32文字）" />' +
           '<button type="button" class="btn btn-outline btn-xs" onclick="saveTransferCode()">登録</button>' +
@@ -3562,6 +3773,20 @@
         privacy
       });
       alert("プロフィール・公開設定を保存しました。");
+    }
+
+    function copyAccountBackupInfo() {
+      const code = (document.getElementById("pmTransferCodeInput") && document.getElementById("pmTransferCodeInput").value.trim()) || (myProfileData && myProfileData.transferCode) || "";
+      const txt = "ID: " + clientId + "\n引き継ぎコード: " + code;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(() => {
+          alert("IDと引き継ぎコードをコピーしました。\n" + txt);
+        }).catch(() => {
+          prompt("以下をコピーして保存してください:", txt);
+        });
+      } else {
+        prompt("以下をコピーして保存してください:", txt);
+      }
     }
 
     function saveTransferCode() {
@@ -5297,6 +5522,27 @@
       }
     }
 
+    const CHAT_REACTION_EMOJIS = ["👍", "❤️", "😂", "👏", "😮", "🔥"];
+    let openReactionPickerKey = "";
+    let lastSeenGlobalMsgId = "";
+    let lastSeenRoomMsgId = "";
+
+    function toggleReactionPicker(boxId, msgId) {
+      const key = boxId + ":" + msgId;
+      openReactionPickerKey = (openReactionPickerKey === key) ? "" : key;
+      if (boxId === "homeChatMessages") {
+        renderSingleChatBox("homeChatMessages", globalChatList);
+      } else if (state) {
+        renderRoomChatBoxes(state.chatMessages || []);
+      }
+    }
+
+    function sendChatReaction(msgId, emoji, isGlobal) {
+      if (!msgId || !emoji) return;
+      openReactionPickerKey = "";
+      sendSafe({ action: "CHAT_REACTION", msgId, emoji, isGlobal: (isGlobal === true || isGlobal === "true") });
+    }
+
     function renderSingleChatBox(boxId, messages) {
       const box = document.getElementById(boxId);
       if (!box) return;
@@ -5331,15 +5577,42 @@
         const imgHtml = imgs.length > 0
           ? '<div class="chat-images-grid">' + imgs.map(src => '<img class="chat-img" src="' + src + '" alt="送信画像" onclick="openImageInNewTab(this.src)" />').join("") + '</div>'
           : "";
+
+        let reactionsHtml = "";
+        if (m.msgId) {
+          const rxMap = m.reactions || {};
+          const pills = Object.keys(rxMap).map(em => {
+            const uids = Array.isArray(rxMap[em]) ? rxMap[em] : [];
+            if (uids.length === 0) return "";
+            const activeCls = uids.includes(clientId) ? " active" : "";
+            return '<button type="button" class="chat-react-pill' + activeCls + '" data-mid="' + escapeHtml(m.msgId) + '" data-emoji="' + escapeHtml(em) + '" data-global="' + isGlobalBox + '" onclick="sendChatReaction(this.dataset.mid, this.dataset.emoji, this.dataset.global)">' + escapeHtml(em) + ' <span>' + uids.length + '</span></button>';
+          }).join("");
+          const pickerOpen = (openReactionPickerKey === (boxId + ":" + m.msgId));
+          const pickerHtml = pickerOpen
+            ? '<div class="chat-react-picker">' + CHAT_REACTION_EMOJIS.map(em =>
+              '<button type="button" class="chat-react-choice" data-mid="' + escapeHtml(m.msgId) + '" data-emoji="' + escapeHtml(em) + '" data-global="' + isGlobalBox + '" onclick="sendChatReaction(this.dataset.mid, this.dataset.emoji, this.dataset.global)">' + em + '</button>'
+            ).join("") + '</div>'
+            : "";
+          reactionsHtml = '<div class="chat-reactions-row">' + pills +
+            '<button type="button" class="chat-react-add-btn" title="リアクションを追加" data-box="' + escapeHtml(boxId) + '" data-mid="' + escapeHtml(m.msgId) + '" onclick="toggleReactionPicker(this.dataset.box, this.dataset.mid)">😊+</button>' +
+            pickerHtml + '</div>';
+        }
+
         return '<div class="chat-row ' + (isMe ? "me" : "") + ' ' + (isMentioned ? "mentioned" : "") + ' ' + (isWhisper ? "whisper" : "") + '" data-msgid="' + escapeHtml(m.msgId || "") + '">' +
           '<img class="avatar-sm" src="' + av + '" style="margin-top:2px;cursor:pointer;" data-uid="' + escapeHtml(m.clientId) + '" onclick="openUserProfileModal(this.dataset.uid)" onerror="this.onerror=null;this.src=DEFAULT_AVATAR;" />' +
           '<div class="chat-bubble">' +
           '<div class="chat-meta"><span>' + whisperBadge + '<span style="cursor:pointer;text-decoration:underline;" data-uid="' + escapeHtml(m.clientId) + '" onclick="openUserProfileModal(this.dataset.uid)">' + escapeHtml(m.name) + '</span> ・ ' + escapeHtml(m.time || "") + '</span>' + delBtnHtml + '</div>' +
-          textHtml + imgHtml +
+          textHtml + imgHtml + reactionsHtml +
           '</div></div>';
       });
+      const prevScroll = box.scrollTop;
+      const nearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 40;
       box.innerHTML = parts.join("") || '<div style="color:var(--muted);font-size:0.8rem;text-align:center;margin-top:50px;">まだメッセージはありません</div>';
-      box.scrollTop = box.scrollHeight;
+      if (nearBottom || prevScroll === 0) {
+        box.scrollTop = box.scrollHeight;
+      } else {
+        box.scrollTop = prevScroll;
+      }
     }
 
     function gmDeleteChatMsg(msgId, isGlobalStr) {
@@ -5439,8 +5712,19 @@
         if (msg.type === "MY_PROFILE_DATA") {
           myProfileData = msg.profile;
           if (myProfileData && typeof myProfileData.notifyEnabled === "boolean") {
-            desktopNotifEnabled = myProfileData.notifyEnabled;
-            localStorage.setItem("va_desktop_notif", desktopNotifEnabled ? "1" : "0");
+            const localRaw = localStorage.getItem("va_desktop_notif");
+            if (myProfileData.notifyEnabled) {
+              desktopNotifEnabled = true;
+              localStorage.setItem("va_desktop_notif", "1");
+            } else if (localRaw === "1") {
+              desktopNotifEnabled = true;
+              if (ws && ws.readyState === WebSocket.OPEN) {
+                ws.send(JSON.stringify({ action: "SET_NOTIFY_PREF", enabled: true }));
+              }
+            } else {
+              desktopNotifEnabled = false;
+              localStorage.setItem("va_desktop_notif", "0");
+            }
             updateNotifToggleBtn();
             if (desktopNotifEnabled && ("Notification" in window) && Notification.permission === "granted") {
               subscribeWebPush();
@@ -5527,7 +5811,7 @@
         }
         if (msg.type === "RECOVER_SUCCESS") {
           clientId = msg.newClientId;
-          localStorage.setItem("va_client_id", clientId);
+          saveClientIdAll(clientId);
           if (msg.name) {
             savedName = msg.name;
             localStorage.setItem("va_player_name", savedName);
@@ -5591,6 +5875,19 @@
           showFriendLoginToast(msg.name, msg.avatar);
           return;
         }
+        if (msg.type === "LIKE_NOTIFY") {
+          const fromName = msg.fromName || "誰か";
+          const logPreview = msg.logText ? "「" + String(msg.logText).slice(0, 40) + "」" : "あなたのプレイ";
+          showToast({
+            title: "いいね！通知",
+            titleColor: "#93c5fd",
+            body: escapeHtml(fromName) + " さんが " + escapeHtml(logPreview) + " にいいねしました 👍",
+            avatar: msg.avatar || ""
+          });
+          playNotificationSound();
+          sendDesktopNotification("いいね！通知", fromName + " さんがあなたのプレイにいいねしました 👍", msg.avatar || "");
+          return;
+        }
         if (msg.type === "ONLINE_USERS") {
           onlineUsersList = msg.users || [];
           renderOnlineUsers(onlineUsersList);
@@ -5609,10 +5906,11 @@
         }
         if (msg.type === "GLOBAL_CHAT_UPDATE") {
           const newList = msg.chatMessages || [];
-          if (hasLoadedInitialGlobalChat && newList.length > 0 && !activeRoomId) {
-            const latest = newList[newList.length - 1];
+          const latest = newList.length > 0 ? newList[newList.length - 1] : null;
+          if (hasLoadedInitialGlobalChat && latest && latest.msgId !== lastSeenGlobalMsgId && !activeRoomId) {
             showChatToast(latest, "ロビーチャット", true);
           }
+          if (latest && latest.msgId) lastSeenGlobalMsgId = latest.msgId;
           hasLoadedInitialGlobalChat = true;
           globalChatList = newList;
           renderSingleChatBox("homeChatMessages", globalChatList);
@@ -5620,10 +5918,11 @@
         }
         if (msg.type === "CHAT_UPDATE") {
           const newList = msg.chatMessages || [];
-          if (newList.length > 0) {
-            const latest = newList[newList.length - 1];
+          const latest = newList.length > 0 ? newList[newList.length - 1] : null;
+          if (latest && latest.msgId !== lastSeenRoomMsgId) {
             showChatToast(latest, "ルームチャット", false);
           }
+          if (latest && latest.msgId) lastSeenRoomMsgId = latest.msgId;
           if (state) state.chatMessages = newList;
           renderRoomChatBoxes(newList);
           return;
@@ -5723,8 +6022,8 @@
       if (document.visibilityState === "visible") {
         if (!ws || ws.readyState !== WebSocket.OPEN) {
           initServiceWorker();
-    updateNotifToggleBtn();
-    connectWebSocket();
+          updateNotifToggleBtn();
+          connectWebSocket();
         } else if (activeRoomId) {
           ws.send(JSON.stringify({
             action: "RECONNECT",
@@ -6409,9 +6708,44 @@
         }
       }
 
+      const likesRemainEl = document.getElementById("matchLikesRemainBadge");
+      const myLikesUsed = Number(state.myMatchLikes || 0);
+      const myLikesMax = Number(state.maxMatchLikes || (state.endlessMode ? 50 : 10));
+      if (likesRemainEl) {
+        likesRemainEl.textContent = (state.myPid >= 0)
+          ? ("👍 残りいいね: " + Math.max(0, myLikesMax - myLikesUsed) + " / " + myLikesMax)
+          : "";
+      }
+      const likeLimitReached = myLikesUsed >= myLikesMax;
       const logBox = document.getElementById("logBox");
-      logBox.innerHTML = state.logs.map(l => '<div>・' + escapeHtml(l) + '</div>').join("");
-      logBox.scrollTop = logBox.scrollHeight;
+      const prevLogScroll = logBox.scrollTop;
+      const logNearBottom = (logBox.scrollHeight - logBox.scrollTop - logBox.clientHeight) < 40;
+      logBox.innerHTML = (state.logs || []).map(item => {
+        const lObj = (typeof item === "string") ? { logId: "", text: item, actorId: "", likes: [] } : item;
+        const likesArr = Array.isArray(lObj.likes) ? lObj.likes : [];
+        const iLiked = likesArr.includes(clientId);
+        const canLike = Boolean(lObj.logId && lObj.actorId && lObj.actorId !== clientId && !lObj.actorId.startsWith("AI_") && state.myPid >= 0);
+        let btnHtml = "";
+        if (canLike) {
+          const disabledAttr = (iLiked || likeLimitReached) ? " disabled" : "";
+          const cls = "log-like-btn" + (iLiked ? " liked" : "");
+          const title = iLiked ? "いいね済み" : (likeLimitReached ? "この試合のいいね上限に達しました" : "このプレイにいいねする");
+          btnHtml = '<button type="button" class="' + cls + '" data-logid="' + escapeHtml(lObj.logId) + '" onclick="likeGameLog(this.dataset.logid)" title="' + title + '"' + disabledAttr + '>👍' + (likesArr.length > 0 ? ' ' + likesArr.length : '') + '</button>';
+        } else if (likesArr.length > 0) {
+          btnHtml = '<span class="log-like-count">👍 ' + likesArr.length + '</span>';
+        }
+        return '<div class="log-row"><span class="log-text">・' + escapeHtml(lObj.text || "") + '</span>' + btnHtml + '</div>';
+      }).join("");
+      if (logNearBottom || prevLogScroll === 0) {
+        logBox.scrollTop = logBox.scrollHeight;
+      } else {
+        logBox.scrollTop = prevLogScroll;
+      }
+    }
+
+    function likeGameLog(logId) {
+      if (!logId || !state) return;
+      sendSafe({ action: "LIKE_LOG", logId });
     }
 
     function handleDeclareKeydown(event) {

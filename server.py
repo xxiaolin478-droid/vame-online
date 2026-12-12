@@ -29,6 +29,7 @@ CHARACTER_FILE = BASE_DIR / "キャラ表2.xlsx"
 GHOST_SUBSTITUTE_SECONDS = 60       # 1分間切断でゴーストAI代打ちへ移行
 AUTO_LEAVE_AFTER_GHOST_SECONDS = 180  # 代打ち移行後、さらに3分間切断で部屋を退出
 GLOBAL_CHAT_TTL_SECONDS = 86400
+ALLOWED_CHAT_REACTIONS = {"👍", "❤️", "😂", "👏", "😮", "🔥"}
 GM_SECRET_KEY = os.environ.get("GM_SECRET_KEY", "").strip()
 GM_ALLOWED_IDS = {
     x.strip() for x in os.environ.get("GM_ALLOWED_IDS", "").split(",") if x.strip()
@@ -381,6 +382,7 @@ def add_global_chat(
         "toName": to_name,
         "time": now_jst_str(),
         "ts": time.time(),
+        "reactions": {},
     })
     if to_client_id:
         record_whisper_audit(
@@ -777,6 +779,9 @@ def build_public_profile_payload(user_rec: Dict[str, Any], viewer_id: str = "", 
             "avgRank": avg_rank if show_stats else None,
             "spectateCount": st.get("spectate_count", 0) if show_stats else None,
             "totalTurns": st.get("total_turns", 0) if show_stats else None,
+            "maxEndlessTurns": st.get("max_endless_turns", 0) if show_stats else None,
+            "likesGiven": st.get("likes_given", 0) if show_stats else None,
+            "likesReceived": st.get("likes_received", 0) if show_stats else None,
             "topAnimes": [{"name": k, "count": v} for k, v in top_animes] if show_animes else [],
             "topActors": [{"name": k, "count": v} for k, v in top_actors] if show_actors else [],
         },
@@ -854,7 +859,8 @@ class GameRoom:
         self.current_pid = 0
         self.acted_in_round = False
         self.used_anime: Set[str] = set()
-        self.logs: List[str] = []
+        self.logs: List[dict] = []
+        self.match_like_counts: Dict[str, int] = {}
         self.ai_known_sets: Dict[int, Dict[tuple, List[str]]] = {}
         self.ai_co_counts: Dict[int, Dict[str, int]] = {}
         self.ai_ghost_profiles: Dict[int, dict] = {}
@@ -1039,6 +1045,7 @@ class GameRoom:
             "toClientId": to_client_id,
             "toName": to_name,
             "time": now_jst_str(),
+            "reactions": {},
         })
         if to_client_id:
             record_whisper_audit(
@@ -1047,8 +1054,15 @@ class GameRoom:
         if len(self.chat_messages) > 80:
             self.chat_messages.pop(0)
 
-    def add_log(self, msg: str):
-        self.logs.append(msg)
+    def add_log(self, msg: str, actor_id: str = "", actor_name: str = ""):
+        lid = f"log_{''.join(random.choices(string.ascii_lowercase + string.digits, k=8))}"
+        self.logs.append({
+            "logId": lid,
+            "text": msg,
+            "actorId": actor_id,
+            "actorName": actor_name,
+            "likes": [],
+        })
         if len(self.logs) > 60:
             self.logs.pop(0)
 
@@ -1436,6 +1450,7 @@ class GameRoom:
 
         self.used_anime = set()
         self.logs = []
+        self.match_like_counts = {}
         self.turn_history = []
         self.turn = 1
         self.current_pid = 0
@@ -1534,6 +1549,8 @@ class GameRoom:
             "maxRefill": self.max_refill,
             "players": public_players,
             "logs": self.logs,
+            "myMatchLikes": self.match_like_counts.get(client_id, 0),
+            "maxMatchLikes": 50 if self.settings.get("endlessMode", False) else 10,
             "chatMessages": filter_chat_for_client(self.chat_messages, client_id),
             "turnHistory": self.turn_history if self.phase == "RESULT" else [],
         }
@@ -1615,6 +1632,10 @@ class GameRoom:
 
                 tel = self.match_telemetry.get(cid, {})
                 st["total_turns"] = st.get("total_turns", 0) + tel.get("turns", 0)
+                if self.settings.get("endlessMode", False) and not p.get("leftRoom"):
+                    survived = tel.get("turns", 0)
+                    if survived > st.get("max_endless_turns", 0):
+                        st["max_endless_turns"] = survived
                 st["pass_count"] = st.get("pass_count", 0) + tel.get("passes", 0)
                 st["keep_one_opportunities"] = st.get("keep_one_opportunities", 0) + tel.get("keep_one_opp", 0)
                 st["keep_one_count"] = st.get("keep_one_count", 0) + tel.get("keep_one_cnt", 0)
@@ -2523,6 +2544,140 @@ async def websocket_endpoint(ws: WebSocket):
                         )
                     continue
 
+                if action == "LIKE_LOG" and current_room:
+                    if not client_id:
+                        continue
+                    lid = str(data.get("logId", "")).strip()
+                    if not lid:
+                        continue
+                    target_log = next((item for item in current_room.logs if item.get("logId") == lid), None)
+                    if not target_log:
+                        continue
+                    actor_id = str(target_log.get("actorId", "")).strip()
+                    if not actor_id or actor_id.startswith("ai_") or actor_id == client_id:
+                        continue
+                    likes_list = target_log.setdefault("likes", [])
+                    if client_id in likes_list:
+                        continue
+                    max_likes = 50 if current_room.settings.get("endlessMode", False) else 10
+                    used_likes = current_room.match_like_counts.get(client_id, 0)
+                    if used_likes >= max_likes:
+                        await ws.send_text(
+                            json.dumps(
+                                {
+                                    "type": "TOAST_ALERT",
+                                    "title": "いいね上限",
+                                    "body": f"この試合のいいね上限（{max_likes}回）に達しています。",
+                                },
+                                ensure_ascii=False,
+                            )
+                        )
+                        continue
+
+                    likes_list.append(client_id)
+                    current_room.match_like_counts[client_id] = used_likes + 1
+
+                    liker_rec = await db.get_or_create_user(client_id)
+                    liker_name = liker_rec.get("name") or "プレイヤー"
+                    liker_avatar = liker_rec.get("avatar", "")
+                    liker_rec["stats"]["likes_given"] = liker_rec["stats"].get("likes_given", 0) + 1
+                    db.evaluate_auto_titles(liker_rec)
+                    await db.save_user(liker_rec)
+
+                    target_rec = await db.get_or_create_user(actor_id)
+                    target_rec["stats"]["likes_received"] = target_rec["stats"].get("likes_received", 0) + 1
+                    db.evaluate_auto_titles(target_rec)
+                    await db.save_user(target_rec)
+
+                    await ws.send_text(
+                        json.dumps(
+                            {
+                                "type": "MY_PROFILE_DATA",
+                                "profile": build_public_profile_payload(liker_rec, client_id, is_gm_session),
+                                "friendsData": await build_friends_detail_list(liker_rec),
+                                "isGM": is_gm_session,
+                            },
+                            ensure_ascii=False,
+                        )
+                    )
+
+                    target_u = connected_users.get(actor_id)
+                    if target_u and target_u.get("ws"):
+                        try:
+                            await target_u["ws"].send_text(
+                                json.dumps(
+                                    {
+                                        "type": "LIKE_NOTIFY",
+                                        "fromClientId": client_id,
+                                        "fromName": liker_name,
+                                        "avatar": liker_avatar,
+                                        "logText": target_log.get("text", ""),
+                                    },
+                                    ensure_ascii=False,
+                                )
+                            )
+                            await target_u["ws"].send_text(
+                                json.dumps(
+                                    {
+                                        "type": "MY_PROFILE_DATA",
+                                        "profile": build_public_profile_payload(
+                                            target_rec, actor_id, bool(target_u.get("is_gm", False))
+                                        ),
+                                        "friendsData": await build_friends_detail_list(target_rec),
+                                        "isGM": bool(target_u.get("is_gm", False)),
+                                    },
+                                    ensure_ascii=False,
+                                )
+                            )
+                        except Exception:
+                            pass
+
+                    asyncio.create_task(
+                        send_web_push_to_users(
+                            [actor_id],
+                            title="プレイにいいねされました",
+                            body=f"{liker_name} さんがあなたのログにいいねしました",
+                            tag=f"like-{lid}",
+                            url="/",
+                        )
+                    )
+                    await current_room.broadcast()
+                    continue
+
+                if action == "CHAT_REACTION":
+                    if not client_id:
+                        continue
+                    mid = str(data.get("msgId", "")).strip()
+                    emoji = str(data.get("emoji", "")).strip()
+                    is_global = bool(data.get("isGlobal", False))
+                    if not mid or emoji not in ALLOWED_CHAT_REACTIONS:
+                        continue
+                    if is_global:
+                        target_msg = next((m for m in global_chat_messages if m.get("msgId") == mid), None)
+                        if target_msg and not target_msg.get("isSystem"):
+                            reacts = target_msg.setdefault("reactions", {})
+                            users_arr = reacts.setdefault(emoji, [])
+                            if client_id in users_arr:
+                                users_arr.remove(client_id)
+                                if not users_arr:
+                                    reacts.pop(emoji, None)
+                            else:
+                                users_arr.append(client_id)
+                            await broadcast_global_chat()
+                    elif current_room:
+                        target_msg = next((m for m in current_room.chat_messages if m.get("msgId") == mid), None)
+                        if target_msg and not target_msg.get("isSystem"):
+                            reacts = target_msg.setdefault("reactions", {})
+                            users_arr = reacts.setdefault(emoji, [])
+                            if client_id in users_arr:
+                                users_arr.remove(client_id)
+                                if not users_arr:
+                                    reacts.pop(emoji, None)
+                            else:
+                                users_arr.append(client_id)
+                            await current_room.broadcast_chat_only()
+                    continue
+
                 # ========== 通話機能（WebRTC シグナリング & 参加状態同期） ==========
                 if action == "VOICE_STATE" and current_room:
                     joined = bool(data.get("joined", False))
@@ -3295,7 +3450,7 @@ async def websocket_endpoint(ws: WebSocket):
                         h_disp = f"{hand_card}（{r1}）" if r1 else hand_card
                         t_disp = f"{target}（{r2}）" if r2 else target
                         act_msg = f"{p['name']}: {h_disp} を {t_disp} に重ね『{anime}』を宣言"
-                        current_room.add_log(act_msg)
+                        current_room.add_log(act_msg, actor_id=client_id, actor_name=p["name"])
                         current_room.set_last_snapshot_action(act_msg)
                         current_room.used_anime.add(anime)
                         p["usedAnime"].append(anime)
@@ -3315,7 +3470,7 @@ async def websocket_endpoint(ws: WebSocket):
                         if force_play:
                             display_anime = "未登録作品（強制出し）"
                             act_msg = f"{p['name']}: {hand_card} を {target} に重ね『{display_anime}』を宣言"
-                            current_room.add_log(act_msg)
+                            current_room.add_log(act_msg, actor_id=client_id, actor_name=p["name"])
                             current_room.set_last_snapshot_action(act_msg)
                             p["usedAnime"].append(f"{hand_card}×{target}(未登録)")
                             current_room._track_human_play(client_id, hand_card, target, "")
@@ -3324,7 +3479,7 @@ async def websocket_endpoint(ws: WebSocket):
                             r1 = get_first_character(anime, hand_card) or "？"
                             r2 = get_first_character(anime, target) or "？"
                             act_msg = f"{p['name']}: {hand_card}（{r1}）を {target}（{r2}）に重ね『{anime}』を宣言"
-                            current_room.add_log(act_msg)
+                            current_room.add_log(act_msg, actor_id=client_id, actor_name=p["name"])
                             current_room.set_last_snapshot_action(act_msg)
                             current_room.used_anime.add(anime)
                             p["usedAnime"].append(anime)
@@ -3347,7 +3502,7 @@ async def websocket_endpoint(ws: WebSocket):
                     hand_len_before = len(p["hand"])
                     if mode == "KEEP" and hand_len_before == 1:
                         act_msg = f"{p['name']}: 手札1枚のため保持してスキップ"
-                        current_room.add_log(act_msg)
+                        current_room.add_log(act_msg, actor_id=client_id, actor_name=p["name"])
                         current_room.set_last_snapshot_action(act_msg)
                         current_room._track_human_pass(client_id, hand_len_before, kept_one=True)
                     else:
@@ -3358,7 +3513,7 @@ async def websocket_endpoint(ws: WebSocket):
                             if drawn:
                                 p["hand"].append(drawn)
                             act_msg = f"{p['name']}: {discarded} を捨てて1枚引きました"
-                            current_room.add_log(act_msg)
+                            current_room.add_log(act_msg, actor_id=client_id, actor_name=p["name"])
                             current_room.set_last_snapshot_action(act_msg)
                             current_room._track_human_pass(client_id, hand_len_before, kept_one=False)
                     current_room.check_victory_and_advance()

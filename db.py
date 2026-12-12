@@ -76,6 +76,46 @@ ACTOR_FAN_TIERS = [
     (5, "魂の伴侶", 500, "red"),
 ]
 
+ENDLESS_SURVIVE_TIERS = [
+    ("auto_endless_1", "エンドレス・見習い", 50, "green"),
+    ("auto_endless_2", "エンドレス・耐久者", 100, "blue"),
+    ("auto_endless_3", "エンドレス・不屈", 200, "silver"),
+    ("auto_endless_4", "エンドレス・超越者", 300, "gold"),
+    ("auto_endless_5", "エンドレス・永遠の番人", 500, "red"),
+]
+
+ANIME_DOCTOR_TIERS = [
+    ("auto_anime_doc_1", "アニメウォッチャー", 50, "green"),
+    ("auto_anime_doc_2", "アニメ通", 100, "blue"),
+    ("auto_anime_doc_3", "アニメ博士", 300, "silver"),
+    ("auto_anime_doc_4", "アニメ大百科", 500, "gold"),
+    ("auto_anime_doc_5", "アニメの生き字引", 1000, "red"),
+]
+
+FRIEND_COUNT_TIERS = [
+    ("auto_friend_1", "はじめの友達", 1, "green"),
+    ("auto_friend_2", "輪の広がり", 10, "blue"),
+    ("auto_friend_3", "社交の達人", 25, "silver"),
+    ("auto_friend_4", "人気プレイヤー", 50, "gold"),
+    ("auto_friend_5", "百人の絆", 100, "red"),
+]
+
+LIKES_GIVEN_TIERS = [
+    ("auto_like_give_1", "気さくな応援者", 10, "green"),
+    ("auto_like_give_2", "ナイスプレイ賞", 50, "blue"),
+    ("auto_like_give_3", "称賛の達人", 150, "silver"),
+    ("auto_like_give_4", "いいねマスター", 300, "gold"),
+    ("auto_like_give_5", "慈愛の拍手王", 1000, "red"),
+]
+
+LIKES_RECEIVED_TIERS = [
+    ("auto_like_recv_1", "初いいね！", 10, "green"),
+    ("auto_like_recv_2", "注目の的", 50, "blue"),
+    ("auto_like_recv_3", "魅せるプレイヤー", 150, "silver"),
+    ("auto_like_recv_4", "名プレイの星", 300, "gold"),
+    ("auto_like_recv_5", "伝説のエンターテイナー", 1000, "red"),
+]
+
 MAX_LOGIN_DAYS = 365
 MAX_FRIENDS = 100
 MAX_FAVORITE_DECKS = 5
@@ -90,6 +130,10 @@ def now_jst_full() -> str:
 def today_jst_date() -> str:
     jst = datetime.timezone(datetime.timedelta(hours=9))
     return datetime.datetime.now(jst).strftime("%Y-%m-%d")
+
+
+def _gen_default_transfer_code() -> str:
+    return "".join(random.choices(string.ascii_uppercase + string.digits, k=8))
 
 
 def compute_ghost_level_info(stats: Dict[str, Any]) -> Dict[str, Any]:
@@ -119,7 +163,7 @@ def default_user_record(client_id: str, name: str = "") -> Dict[str, Any]:
     clean_name = (name or "").strip()
     return {
         "client_id": client_id,
-        "transfer_code": "",
+        "transfer_code": _gen_default_transfer_code(),
         "name": clean_name or f"プレイヤー_{client_id[-4:]}",
         "avatar": "",
         "bio": "",
@@ -159,41 +203,61 @@ def default_user_record(client_id: str, name: str = "") -> Dict[str, Any]:
     }
 
 
+LOCAL_DB_BACKUP_FILE = Path(__file__).resolve().parent / "local_db.json.bak"
+
+
+def _empty_local_db() -> Dict[str, Any]:
+    return {
+        "users": {},
+        "ghost_events": [],
+        "gm_messages": [],
+        "unregistered_logs": [],
+        "featured_decks": [],
+        "push_subscriptions": {},
+    }
+
+
+def _normalize_local_db(data: Any) -> Dict[str, Any]:
+    if not isinstance(data, dict):
+        return _empty_local_db()
+    data.setdefault("users", {})
+    data.setdefault("ghost_events", [])
+    data.setdefault("gm_messages", [])
+    data.setdefault("unregistered_logs", [])
+    data.setdefault("featured_decks", [])
+    data.setdefault("push_subscriptions", {})
+    return data
+
+
 def _load_local_json() -> Dict[str, Any]:
-    if not LOCAL_DB_FILE.exists():
-        return {
-            "users": {},
-            "ghost_events": [],
-            "gm_messages": [],
-            "unregistered_logs": [],
-            "featured_decks": [],
-            "push_subscriptions": {},
-        }
-    try:
-        data = json.loads(LOCAL_DB_FILE.read_text(encoding="utf-8"))
-        data.setdefault("users", {})
-        data.setdefault("ghost_events", [])
-        data.setdefault("gm_messages", [])
-        data.setdefault("unregistered_logs", [])
-        data.setdefault("featured_decks", [])
-        data.setdefault("push_subscriptions", {})
-        return data
-    except Exception:
-        return {
-            "users": {},
-            "ghost_events": [],
-            "gm_messages": [],
-            "unregistered_logs": [],
-            "featured_decks": [],
-            "push_subscriptions": {},
-        }
+    for candidate in (LOCAL_DB_FILE, LOCAL_DB_BACKUP_FILE):
+        if candidate.exists():
+            try:
+                data = json.loads(candidate.read_text(encoding="utf-8"))
+                return _normalize_local_db(data)
+            except Exception as e:
+                print(f"ローカルJSON読み込みエラー ({candidate.name}): {e}")
+    return _empty_local_db()
 
 
 def _save_local_json(data: Dict[str, Any]):
+    tmp_file = LOCAL_DB_FILE.with_suffix(".json.tmp")
     try:
-        LOCAL_DB_FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+        tmp_file.write_text(payload, encoding="utf-8")
+        if LOCAL_DB_FILE.exists():
+            try:
+                LOCAL_DB_BACKUP_FILE.write_bytes(LOCAL_DB_FILE.read_bytes())
+            except Exception:
+                pass
+        os.replace(tmp_file, LOCAL_DB_FILE)
     except Exception as e:
         print(f"ローカルJSON保存エラー: {e}")
+        try:
+            if tmp_file.exists():
+                tmp_file.unlink()
+        except Exception:
+            pass
 
 
 async def init_db():
@@ -355,7 +419,7 @@ def _normalize_equipped_titles(raw_eq_list: Any, single_eq: str, titles: List[Di
 
 def _merge_user_defaults(row_dict: Dict[str, Any]) -> Dict[str, Any]:
     base = default_user_record(row_dict["client_id"], row_dict.get("name", ""))
-    base["transfer_code"] = row_dict.get("transfer_code") or ""
+    base["transfer_code"] = (row_dict.get("transfer_code") or "").strip() or _gen_default_transfer_code()
     base["avatar"] = row_dict.get("avatar") or ""
     base["bio"] = row_dict.get("bio") or ""
     base["titles"] = row_dict.get("titles") or []
@@ -739,6 +803,8 @@ async def handle_friend_action(actor_id: str, target_id: str, op: str) -> tuple[
         other["friends"] = list(ot_friends)
         other["friend_requests_in"] = list(ot_in)
         other["friend_requests_out"] = list(ot_out)
+        evaluate_auto_titles(me)
+        evaluate_auto_titles(other)
         await save_user(me)
         await save_user(other)
         return True, f"「{other['name']}」さんとフレンドになりました！"
@@ -858,6 +924,31 @@ def evaluate_auto_titles(user: Dict[str, Any]):
                 label = f"{actor_name}ファン・{suffix}"
                 grant(tid, label, "actor", color)
 
+    max_endless = int(st.get("max_endless_turns", 0) or 0)
+    for tid, label, req, color in ENDLESS_SURVIVE_TIERS:
+        if max_endless >= req:
+            grant(tid, label, "match", color)
+
+    distinct_animes = sum(1 for v in (st.get("anime_counts", {}) or {}).values() if int(v) > 0)
+    for tid, label, req, color in ANIME_DOCTOR_TIERS:
+        if distinct_animes >= req:
+            grant(tid, label, "match", color)
+
+    friend_cnt = len(user.get("friends", []) or [])
+    for tid, label, req, color in FRIEND_COUNT_TIERS:
+        if friend_cnt >= req:
+            grant(tid, label, "life", color)
+
+    likes_given = int(st.get("likes_given", 0) or 0)
+    for tid, label, req, color in LIKES_GIVEN_TIERS:
+        if likes_given >= req:
+            grant(tid, label, "life", color)
+
+    likes_recv = int(st.get("likes_received", 0) or 0)
+    for tid, label, req, color in LIKES_RECEIVED_TIERS:
+        if likes_recv >= req:
+            grant(tid, label, "life", color)
+
 
 def build_title_progress_catalog(user: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
     st = user.get("stats", {})
@@ -909,6 +1000,30 @@ def build_title_progress_catalog(user: Dict[str, Any]) -> Dict[str, List[Dict[st
             "desc": f"累計 {req}種類の声優カードを使用（※200枚以上の部屋のみカウント）",
         })
 
+    max_endless = int(st.get("max_endless_turns", 0) or 0)
+    for tid, label, req, color in ENDLESS_SURVIVE_TIERS:
+        match_win_list.append({
+            "id": tid,
+            "label": label,
+            "color": color,
+            "unlocked": tid in owned_map,
+            "current": max_endless,
+            "target": req,
+            "desc": f"エンドレスモードで {req}ターン生存達成",
+        })
+
+    distinct_animes = sum(1 for v in (st.get("anime_counts", {}) or {}).values() if int(v) > 0)
+    for tid, label, req, color in ANIME_DOCTOR_TIERS:
+        match_win_list.append({
+            "id": tid,
+            "label": label,
+            "color": color,
+            "unlocked": tid in owned_map,
+            "current": distinct_animes,
+            "target": req,
+            "desc": f"累計 {req}種類のアニメを宣言（※200枚以上の部屋のみカウント）",
+        })
+
     life_list = []
     ldays = min(MAX_LOGIN_DAYS, int(user.get("login_days", 0)))
     for tid, label, req, color in LOGIN_DAY_TIERS:
@@ -920,6 +1035,39 @@ def build_title_progress_catalog(user: Dict[str, Any]) -> Dict[str, List[Dict[st
             "current": ldays,
             "target": req,
             "desc": f"ログイン日数 {req}日達成（最大365日）",
+        })
+    friend_cnt = len(user.get("friends", []) or [])
+    for tid, label, req, color in FRIEND_COUNT_TIERS:
+        life_list.append({
+            "id": tid,
+            "label": label,
+            "color": color,
+            "unlocked": tid in owned_map,
+            "current": friend_cnt,
+            "target": req,
+            "desc": f"フレンド人数 {req}人達成",
+        })
+    likes_given = int(st.get("likes_given", 0) or 0)
+    for tid, label, req, color in LIKES_GIVEN_TIERS:
+        life_list.append({
+            "id": tid,
+            "label": label,
+            "color": color,
+            "unlocked": tid in owned_map,
+            "current": likes_given,
+            "target": req,
+            "desc": f"プレイヤーログへ累計 {req}回いいねする",
+        })
+    likes_recv = int(st.get("likes_received", 0) or 0)
+    for tid, label, req, color in LIKES_RECEIVED_TIERS:
+        life_list.append({
+            "id": tid,
+            "label": label,
+            "color": color,
+            "unlocked": tid in owned_map,
+            "current": likes_recv,
+            "target": req,
+            "desc": f"他プレイヤーから累計 {req}回いいねされる",
         })
 
     anime_list = []
