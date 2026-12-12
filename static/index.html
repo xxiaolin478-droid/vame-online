@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>声優カード ONLINE</title>
+  <title>声優カードONLINE</title>
   <style>
     :root {
       --bg: #f1f5f9;
@@ -276,7 +276,6 @@
       border: 1px solid #a5b4fc;
     }
 
-    /* 5段階称号バッジ（緑→青→銀→金→赤） */
     .title-badge {
       display: inline-flex;
       align-items: center;
@@ -322,7 +321,6 @@
       text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
     }
 
-    /* スマホ横はみ出し防止の縦積みユーザー表示 */
     .user-stack-row {
       display: flex;
       align-items: center;
@@ -351,7 +349,6 @@
       white-space: nowrap;
     }
 
-    /* 期間限定イベント特設バナー */
     .event-banner-card {
       background: linear-gradient(135deg, #1e1b4b 0%, #312e81 55%, #4c1d95 100%);
       color: #fff;
@@ -375,7 +372,6 @@
       margin-top: 6px;
     }
 
-    /* モーダル */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -443,7 +439,6 @@
       color: var(--muted);
     }
 
-    /* タブ・プログレスバー */
     .catalog-tabs {
       display: flex;
       flex-wrap: wrap;
@@ -570,7 +565,6 @@
       margin-bottom: 8px;
     }
 
-    /* スマホ通知風トースト */
     .toast-container {
       position: fixed;
       top: 10px;
@@ -640,7 +634,6 @@
       }
     }
 
-    /* アイコン表示 */
     .avatar-setup {
       display: flex;
       align-items: center;
@@ -676,7 +669,6 @@
       min-width: 0;
     }
 
-    /* 部屋一覧カード */
     .room-card {
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -703,16 +695,6 @@
       color: var(--text);
       word-break: break-word;
       min-width: 0;
-    }
-
-    .room-card-desc {
-      font-size: 0.79rem;
-      color: #334155;
-      background: #fff;
-      padding: 5px 8px;
-      border-radius: 6px;
-      border: 1px solid #e2e8f0;
-      word-break: break-word;
     }
 
     .room-card-meta {
@@ -745,7 +727,6 @@
       color: #334155;
     }
 
-    /* 一時カード・コピペ・声優選択リスト */
     .actor-selector-box {
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -882,7 +863,6 @@
       margin-left: 3px;
     }
 
-    /* 宣言モード入力エリア */
     .declare-box {
       background: #f8fafc;
       border: 1px solid #cbd5e1;
@@ -929,7 +909,6 @@
       border-color: var(--primary);
     }
 
-    /* チャットボックス＆YouTubeインライン再生 */
     .chat-messages {
       height: 165px;
       overflow-y: auto;
@@ -964,6 +943,7 @@
       padding: 5px 9px;
       max-width: 86%;
       word-break: break-word;
+      white-space: pre-wrap;
       min-width: 0;
     }
 
@@ -1058,7 +1038,6 @@
       object-fit: cover;
     }
 
-    /* YouTubeプレビューカード＆埋め込みプレイヤー */
     .yt-embed-card {
       margin-top: 5px;
       background: #0f172a;
@@ -1121,12 +1100,16 @@
     .chat-input-bar {
       display: flex;
       gap: 5px;
-      align-items: center;
+      align-items: flex-end;
     }
 
-    .chat-input-bar input[type="text"] {
+    .chat-input-bar textarea {
       flex: 1;
       min-width: 0;
+      min-height: 36px;
+      max-height: 96px;
+      padding: 7px 9px;
+      line-height: 1.35;
     }
 
     .mention-popup {
@@ -1181,7 +1164,6 @@
       background: #f1f5f9;
     }
 
-    /* 観戦用：他プレイヤー手札一覧 */
     .spectator-hands-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
@@ -1272,7 +1254,6 @@
       margin-bottom: 10px;
     }
 
-    /* ゲーム画面 */
     .status-bar {
       display: flex;
       flex-wrap: wrap;
@@ -1546,11 +1527,34 @@
       padding: 5px 8px;
       font-size: 0.79rem;
     }
+
+    .ban-overlay {
+      position: fixed;
+      inset: 0;
+      background: #0f172a;
+      color: #fff;
+      z-index: 99999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
   </style>
 </head>
 
 <body>
   <div id="toastContainer" class="toast-container"></div>
+
+  <!-- ========== BANロックアウト画面 ========== -->
+  <div id="banLockoutScreen" class="ban-overlay hidden">
+    <div style="font-size:2.4rem; margin-bottom:10px;">🚫</div>
+    <h2 style="color:#f87171; border:none; padding:0; font-size:1.2rem;">アクセス制限中</h2>
+    <p id="banLockoutMsg" style="font-size:0.9rem; color:#cbd5e1; max-width:420px; margin-top:8px;">
+      このアカウントは管理者によりアクセス制限（BAN）されています。
+    </p>
+  </div>
 
   <!-- ========== プロフィール＆戦績＆称号＆設定統合モーダル ========== -->
   <div id="profileModalBackdrop" class="modal-backdrop hidden" onclick="if(event.target===this) closeProfileModal()">
@@ -1600,29 +1604,30 @@
         <div class="tut-step">
           <strong>② 部屋の作成・参加・フレンドAI対戦</strong>
           ・<b>「公開中の部屋」</b>から参加するか、<b>「ルームを作成する」</b>で自分の部屋を立てられます。<br>
-          ・フレンドになった相手とは、<b>「フレンドの再現AIと対戦」</b>や<b>「フレンド限定ルーム」</b>でいつでも対戦できます（フレンド外プレイヤーのAIを含む部屋は、そのプレイヤーとフレンドでない人には非公開になります）。
+          ・フレンドになった相手とは、<b>「フレンドの再現AIと対戦」</b>や<b>「フレンド限定ルーム」</b>でいつでも対戦できます（再現AIは、元のプレイヤーが<b>5回以上宣言したアニメ</b>のみを参考にして思考します）。
         </div>
         <div class="tut-step">
-          <strong>③ プロフィール・称号・公開範囲</strong>
+          <strong>③ プロフィール・称号・公開範囲・切断時の代打ち</strong>
           ・<b>「プロフィール・戦績・設定」</b>からアイコン・名前・自己紹介・称号（最大3枠）や戦績・よく使う作品の公開設定を変更できます。<br>
-          ・使用カードが<b>200枚以上の部屋</b>で遊ぶとアニメ・声優称号のカウントが進みます。
+          ・使用カードが<b>200枚以上の部屋</b>で遊ぶとアニメ・声優称号や声優コレクター実績のカウントが進みます。<br>
+          ・対戦中に通信が切断されてから<b>2分間</b>経過すると、自動的に自分のゴーストAIが代打ちを引き継ぎます（※代打ちが発動した試合は自分の戦績・経験値には加算されません）。
         </div>
-<div class="tut-step">
-    <strong>④ 便利な機能・チャット仕様</strong>
-    ・<b>チャットの自動削除・保存期間</b>：ロビー全体チャットの履歴は投稿から<b>24時間で自動削除</b>されます（ルームチャットは部屋が解散されると消えます）。<br>
-    ・<b>メンション＆内緒メッセージ</b>：チャット欄で <code>@</code>
-    を打つと相手を選んでメンション通知を送れます。また、送信欄上の「宛先」から特定の相手を選ぶと<b>2人だけに見える内緒チャット</b>を送れます。<br>
-    ・<b>YouTube動画のその場再生</b>：チャットに YouTube のURLを貼るとサムネイルカードが表示され、「▶ ここで再生」から画面を移動せずそのまま動画を再生できます。<br>
-    ・<b>運営（GM）への連絡</b>：チャット欄の先頭に <code>@GM メッセージ内容</code> と入力して送信すると、他のプレイヤーには見られずにGMの受信箱へ直接メッセージが届きます。<br>
-    ・<b>端末間のデータ引き継ぎ</b>：「プロフィール・戦績・設定」の画面下部で引き継ぎコードを登録しておくと、別のスマホやPCでもIDとコードを入力して戦績・称号を引き継げます。
-  </div>
+        <div class="tut-step">
+          <strong>④ 便利な機能・チャット仕様</strong>
+          ・<b>チャットの自動削除・保存期間</b>：ロビー全体チャットの履歴は投稿から<b>24時間で自動削除</b>されます（ルームチャットは部屋が解散されると消えます）。<br>
+          ・<b>メンション＆内緒メッセージ</b>：チャット欄で <code>@</code>
+          を打つと相手を選んでメンション通知を送れます。また、送信欄上の「宛先」から特定の相手を選ぶと<b>2人だけに見える内緒チャット</b>を送れます（Shift+Enterで改行可）。<br>
+          ・<b>YouTube動画のその場再生</b>：チャットに YouTube のURLを貼るとサムネイルカードが表示され、「▶ ここで再生」から画面を移動せずそのまま動画を再生できます。<br>
+          ・<b>運営（GM）への連絡</b>：チャット欄の先頭に <code>@GM メッセージ内容</code> と入力して送信すると、他のプレイヤーには見られずにGMの受信箱へ直接メッセージが届きます。<br>
+          ・<b>端末間のデータ引き継ぎ</b>：「プロフィール・戦績・設定」の画面下部で引き継ぎコードを登録しておくと、別のスマホやPCでもIDとコードを入力して戦績・称号を引き継げます。
+        </div>
         <button type="button" class="btn btn-primary btn-sm" onclick="closeTutorialModal()">閉じる</button>
       </div>
     </div>
   </div>
 
   <header>
-    <h1>🎙️ 声優カード ONLINE</h1>
+    <h1>🎙️ 声優カードONLINE</h1>
     <div class="header-right">
       <span id="gmHeaderBadge" class="gm-header-badge hidden" onclick="openGmAdminModal()">👑</span>
       <span class="badge" id="connBadge">接続中...</span>
@@ -1701,8 +1706,9 @@
               <input type="file" accept="image/*" multiple class="hidden"
                 onchange="sendChatPhotos(event, 'homeChatTargetSelect')" />
             </label>
-            <input type="text" id="homeChatInput" placeholder="メッセージを入力..." oninput="handleChatInput('homeChatInput')"
-              onkeydown="handleChatKeydown(event, 'homeChatInput', 'homeChatTargetSelect')" />
+            <textarea id="homeChatInput" rows="1" placeholder="メッセージを入力（Shift+Enterで改行）..."
+              oninput="handleChatInput('homeChatInput')"
+              onkeydown="handleChatKeydown(event, 'homeChatInput', 'homeChatTargetSelect')"></textarea>
             <button type="button" class="btn btn-primary btn-sm" style="width:auto;"
               onclick="sendChat('homeChatInput', 'homeChatTargetSelect')">送信</button>
           </div>
@@ -1717,10 +1723,6 @@
             <label>ルーム名</label>
             <input type="text" id="roomNameInput" placeholder="例: 誰でも歓迎！対戦部屋" />
           </div>
-          <div class="form-row">
-            <label>募集メモ（任意）</label>
-            <input type="text" id="roomDescInput" placeholder="例: 初心者OK！途中参加歓迎" />
-          </div>
 
           <!-- フレンド限定部屋チェック -->
           <div class="form-row" style="background:#f8fafc;padding:7px 9px;border:1px solid #cbd5e1;border-radius:6px;">
@@ -1730,18 +1732,31 @@
             </label>
           </div>
 
-          <!-- GM専用：公式大会ルームチェック -->
+          <!-- GM専用：公式大会ルームチェック＆参加者選抜 -->
           <div id="gmTourneyOptionRow" class="form-row hidden"
-            style="background:#fffbeb;padding:7px 9px;border:1px solid #fcd34d;border-radius:6px;">
+            style="background:#fffbeb;padding:8px 9px;border:1px solid #fcd34d;border-radius:6px;">
             <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;color:#92400e;">
-              <input type="checkbox" id="isTournamentRoomCheck" style="width:auto;" />
+              <input type="checkbox" id="isTournamentRoomCheck" style="width:auto;"
+                onchange="onToggleTourneyRoomCheck()" />
               <span>🏆 公式大会ルーム（GMは観戦審判専任）</span>
             </label>
+            <div id="gmTourneyCandidatesBox" class="hidden"
+              style="margin-top:8px;border-top:1px solid #fde68a;padding-top:7px;">
+              <div style="font-size:0.75rem;font-weight:bold;color:#78350f;margin-bottom:4px;">
+                📋 入室を許可する参加者を選択（未選択時は全員入室可）
+              </div>
+              <input type="text" id="gmTourneySearchInput" placeholder="🔍 名前・IDで絞り込み..."
+                oninput="renderTourneyCandidateCheckboxes()"
+                style="padding:5px 7px;font-size:0.78rem;margin-bottom:5px;" />
+              <div id="gmTourneyCandidateList"
+                style="max-height:130px;overflow-y:auto;background:#fff;border:1px solid #fcd34d;border-radius:5px;padding:5px;display:flex;flex-direction:column;gap:3px;">
+              </div>
+            </div>
           </div>
 
           <!-- 折りたたみアコーディオン -->
           <button type="button" class="accordion-toggle" onclick="toggleHomeSettingsAccordion()">
-            <span>⚙️ 詳細ルール・AI（フレンド再現AI含む）・使用カード</span>
+            <span>⚙️ 詳細ルール・AI・使用カード</span>
             <span id="homeSettingsArrow">▼ 開く</span>
           </button>
 
@@ -1769,7 +1784,7 @@
               </div>
               <div class="form-row">
                 <label>AI人数（0〜10人）</label>
-                <input type="number" id="aiCountInput" value="0" min="0" max="10" onchange="renderAiConfigs()" />
+                <input type="number" id="aiCountInput" value="0" min="0" max="10" onchange="renderAiConfigs(true)" />
               </div>
             </div>
             <div class="form-row hidden" id="extraCardRow">
@@ -1778,9 +1793,13 @@
             </div>
             <div id="aiConfigContainer"></div>
 
-            <!-- お気に入りデッキセット -->
+            <!-- お気に入りデッキセット（平均接続数の可視化付き） -->
             <div class="sub-panel">
               <div class="sub-panel-title">⭐ お気に入りデッキ（最大5件）</div>
+              <div id="homeDeckConnectivityPreview"
+                style="font-size:0.74rem;color:#1e40af;background:#eff6ff;padding:4px 7px;border-radius:5px;margin-bottom:6px;">
+                📊 現在の平均接続数: 計算中...
+              </div>
               <div class="inline-add-row" style="margin-bottom:6px;">
                 <input type="text" id="favDeckTitleInput" placeholder="デッキ名（例: 200枚ガチ環境）" maxlength="30" />
                 <button type="button" class="btn btn-outline btn-xs" onclick="saveCurrentAsFavoriteDeck()">⭐ 保存</button>
@@ -1867,7 +1886,6 @@
           <div style="min-width:0; flex:1;">
             <div style="font-size:1.02rem;font-weight:bold;color:var(--primary);word-break:break-word;"
               id="lobbyRoomName"></div>
-            <div style="font-size:0.81rem;color:#334155;margin-top:3px;word-break:break-word;" id="lobbyRoomDesc"></div>
             <div style="font-size:0.75rem;color:var(--muted);margin-top:4px;">
               判定方式: <strong id="lobbyDeclareMode">-</strong> ／
               使用カード: <strong id="lobbyActorCount">-</strong>枚
@@ -1902,9 +1920,9 @@
                 <input type="file" accept="image/*" multiple class="hidden"
                   onchange="sendChatPhotos(event, 'lobbyChatTargetSelect')" />
               </label>
-              <input type="text" id="lobbyChatInput" placeholder="メッセージを入力..."
+              <textarea id="lobbyChatInput" rows="1" placeholder="メッセージを入力（Shift+Enterで改行）..."
                 oninput="handleChatInput('lobbyChatInput')"
-                onkeydown="handleChatKeydown(event, 'lobbyChatInput', 'lobbyChatTargetSelect')" />
+                onkeydown="handleChatKeydown(event, 'lobbyChatInput', 'lobbyChatTargetSelect')"></textarea>
               <button type="button" class="btn btn-primary btn-sm" style="width:auto;"
                 onclick="sendChat('lobbyChatInput', 'lobbyChatTargetSelect')">送信</button>
             </div>
@@ -2005,8 +2023,9 @@
                 <input type="file" accept="image/*" multiple class="hidden"
                   onchange="sendChatPhotos(event, 'gameChatTargetSelect')" />
               </label>
-              <input type="text" id="gameChatInput" placeholder="メッセージを入力..." oninput="handleChatInput('gameChatInput')"
-                onkeydown="handleChatKeydown(event, 'gameChatInput', 'gameChatTargetSelect')" />
+              <textarea id="gameChatInput" rows="1" placeholder="メッセージを入力（Shift+Enterで改行）..."
+                oninput="handleChatInput('gameChatInput')"
+                onkeydown="handleChatKeydown(event, 'gameChatInput', 'gameChatTargetSelect')"></textarea>
               <button type="button" class="btn btn-primary btn-sm" style="width:auto;"
                 onclick="sendChat('gameChatInput', 'gameChatTargetSelect')">送信</button>
             </div>
@@ -2039,6 +2058,13 @@
                 </select>
               </div>
             </div>
+            <div class="form-row"
+              style="background:#f8fafc;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;">
+              <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;color:#1e293b;">
+                <input type="checkbox" id="rmFriendsOnlyCheck" style="width:auto;" />
+                <span>🔒 フレンド限定ルーム</span>
+              </label>
+            </div>
             <div class="grid-2">
               <div class="form-row">
                 <label>初期手札枚数</label>
@@ -2046,7 +2072,8 @@
               </div>
               <div class="form-row">
                 <label>AI人数（0〜10人）</label>
-                <input type="number" id="rmAiCountInput" value="0" min="0" max="10" onchange="renderRmAiConfigs()" />
+                <input type="number" id="rmAiCountInput" value="0" min="0" max="10"
+                  onchange="renderRmAiConfigs(null, true)" />
               </div>
             </div>
             <div class="form-row hidden" id="rmExtraCardRow">
@@ -2054,6 +2081,16 @@
               <input type="number" id="rmExtraCardInput" value="3" min="1" max="5" />
             </div>
             <div id="rmAiConfigContainer"></div>
+
+            <!-- 次戦設定でもお気に入りデッキセットを使用可能に -->
+            <div class="sub-panel">
+              <div class="sub-panel-title">⭐ お気に入りデッキからセット</div>
+              <div id="rmDeckConnectivityPreview"
+                style="font-size:0.74rem;color:#1e40af;background:#eff6ff;padding:4px 7px;border-radius:5px;margin-bottom:6px;">
+                📊 現在の平均接続数: 計算中...
+              </div>
+              <div id="rmFavoriteDecksQuickList" style="display:flex;flex-direction:column;gap:4px;"></div>
+            </div>
 
             <div class="sub-panel">
               <div class="sub-panel-title">🔗 デッキ共有コード</div>
@@ -2149,8 +2186,13 @@
     let activeViewedProfile = null;
     let currentCatalogTab = "anime";
     let catalogSearchQuery = "";
+    let catalogUnlockedOnly = false;
     let activeGhostEvents = [];
     let featuredDecksList = [];
+
+    // GM公式大会参加者選抜リスト
+    let allCandidateUsers = [];
+    let selectedTourneyUserIds = new Set();
 
     let gmAdminCache = {
       users: [],
@@ -2182,6 +2224,7 @@
     let allActorsMaster = [];
     let actorAnimesMaster = {};
     let actorAnimesSetMaster = {};
+    let actorCoactorsMap = {};
     let allAnimesMaster = [];
     let customActorsList = [];
     let selectedActorSet = new Set();
@@ -2189,6 +2232,7 @@
     let rmCustomActorsList = [];
     let rmSelectedActorSet = new Set();
     let rmSettingsInitializedMatch = -1;
+    let rmSettingsDirty = false;
 
     let replayStepIndex = 0;
 
@@ -2261,6 +2305,38 @@
         '<div class="user-stack-name">' + escapeHtml(opts.name) + suffix + '</div>' +
         (tBadge ? '<div style="max-width:100%;">' + tBadge + '</div>' : '') +
         '</div></div>';
+    }
+
+    // --------- 平均接続数（デッキ内の平均共演人数）計算 ---------
+    function computeDeckAverageConnections(actorSet) {
+      const list = Array.from(actorSet || []);
+      const n = list.length;
+      if (n <= 1) return { avgConn: "0.0", totalPairs: 0, count: n };
+      let sumConn = 0;
+      for (let i = 0; i < n; i++) {
+        const coList = actorCoactorsMap[list[i]] || [];
+        let c = 0;
+        for (let j = 0; j < coList.length; j++) {
+          if (actorSet.has(coList[j])) c++;
+        }
+        sumConn += c;
+      }
+      const avg = (sumConn / n).toFixed(1);
+      const pairs = Math.floor(sumConn / 2);
+      return { avgConn: avg, totalPairs: pairs, count: n };
+    }
+
+    function updateDeckConnectivityPreviews() {
+      const homeEl = document.getElementById("homeDeckConnectivityPreview");
+      if (homeEl) {
+        const st = computeDeckAverageConnections(selectedActorSet);
+        homeEl.innerHTML = '📊 選択中(' + st.count + '枚)の<strong>平均接続数: ' + st.avgConn + '人</strong> / 1枚あたり（共演ペア計 ' + st.totalPairs + '組）';
+      }
+      const rmEl = document.getElementById("rmDeckConnectivityPreview");
+      if (rmEl) {
+        const stRm = computeDeckAverageConnections(rmSelectedActorSet);
+        rmEl.innerHTML = '📊 選択中(' + stRm.count + '枚)の<strong>平均接続数: ' + stRm.avgConn + '人</strong> / 1枚あたり（共演ペア計 ' + stRm.totalPairs + '組）';
+      }
     }
 
     // --------- YouTube URL抽出＆インライン再生 ---------
@@ -2355,9 +2431,67 @@
       document.getElementById("tutorialModalBackdrop").classList.add("hidden");
     }
 
-    if (!localStorage.getItem("va_tutorial_seen_v2")) {
-      localStorage.setItem("va_tutorial_seen_v2", "1");
+    if (!localStorage.getItem("va_tutorial_seen_v3")) {
+      localStorage.setItem("va_tutorial_seen_v3", "1");
       setTimeout(openTutorialModal, 400);
+    }
+
+    // --------- GM公式大会ルーム参加者選抜 ---------
+    function onToggleTourneyRoomCheck() {
+      const chk = document.getElementById("isTournamentRoomCheck");
+      const box = document.getElementById("gmTourneyCandidatesBox");
+      if (!chk || !box) return;
+      if (chk.checked) {
+        box.classList.remove("hidden");
+        sendSafe({ action: "GET_CANDIDATE_USERS" });
+        renderTourneyCandidateCheckboxes();
+      } else {
+        box.classList.add("hidden");
+      }
+    }
+
+    function renderTourneyCandidateCheckboxes() {
+      const container = document.getElementById("gmTourneyCandidateList");
+      if (!container) return;
+      const q = (document.getElementById("gmTourneySearchInput")?.value || "").trim().toLowerCase();
+
+      const map = new Map();
+      onlineUsersList.forEach(u => {
+        if (u.id !== clientId) {
+          map.set(u.id, { client_id: u.id, name: u.name, isOnline: true });
+        }
+      });
+      allCandidateUsers.forEach(u => {
+        if (u.client_id !== clientId && !map.has(u.client_id)) {
+          map.set(u.client_id, { client_id: u.client_id, name: u.name, isOnline: false });
+        }
+      });
+
+      const list = Array.from(map.values()).filter(u =>
+        !q || u.name.toLowerCase().includes(q) || u.client_id.toLowerCase().includes(q)
+      );
+
+      if (list.length === 0) {
+        container.innerHTML = '<div style="font-size:0.74rem;color:var(--muted);padding:4px;">該当プレイヤーがいません</div>';
+        return;
+      }
+
+      container.innerHTML = list.map(u => {
+        const checked = selectedTourneyUserIds.has(u.client_id) ? "checked" : "";
+        const badge = u.isOnline ? '<span style="color:var(--success);font-size:0.68rem;">●オンライン</span>' : '';
+        return '<label style="display:flex;align-items:center;gap:6px;font-size:0.76rem;font-weight:normal;margin:0;cursor:pointer;padding:2px 4px;">' +
+          '<input type="checkbox" style="width:auto;" ' + checked + ' data-uid="' + escapeHtml(u.client_id) + '" onchange="toggleTourneyCandidate(this.dataset.uid, this.checked)" />' +
+          '<span><strong>' + escapeHtml(u.name) + '</strong> <span style="color:var(--muted);">#' + escapeHtml(u.client_id.slice(-4)) + '</span> ' + badge + '</span>' +
+          '</label>';
+      }).join("");
+    }
+
+    function toggleTourneyCandidate(uid, isChecked) {
+      if (isChecked) {
+        selectedTourneyUserIds.add(uid);
+      } else {
+        selectedTourneyUserIds.delete(uid);
+      }
     }
 
     // --------- カスタムデッキ共有コード＆お気に入りデッキセット ---------
@@ -2400,7 +2534,7 @@
       throw new Error("無効なデッキ共有コードです（VADECK: で始まるコードを入力してください）。");
     }
 
-    async function applyDeckCodeToHome(rawCode) {
+    async function applyDeckCodeToTarget(rawCode, isRematch) {
       const parsed = await decodeDeckCode(rawCode);
       const actors = Array.isArray(parsed.a) ? parsed.a : [];
       const customs = Array.isArray(parsed.c) ? parsed.c : [];
@@ -2426,11 +2560,20 @@
         }
       });
 
-      customActorsList = validCustoms;
-      selectedActorSet = validSelected;
-      renderCustomActorChips();
-      updateMaxActorCount();
-      renderActorChecklist();
+      if (isRematch) {
+        rmSettingsDirty = true;
+        rmCustomActorsList = validCustoms;
+        rmSelectedActorSet = validSelected;
+        renderRmCustomActorChips();
+        updateRmMaxActorCount();
+        renderRmActorChecklist();
+      } else {
+        customActorsList = validCustoms;
+        selectedActorSet = validSelected;
+        renderCustomActorChips();
+        updateMaxActorCount();
+        renderActorChecklist();
+      }
       return true;
     }
 
@@ -2447,20 +2590,22 @@
         alert("4枚以上選択してから保存してください。");
         return;
       }
+      const st = computeDeckAverageConnections(selectedActorSet);
       const deckCode = await encodeDeckCode(ordered, customActorsList.slice());
       sendSafe({ action: "SAVE_FAVORITE_DECK", title, deckCode });
       titleInp.value = "";
-      alert("お気に入りデッキ「" + title + "」を保存しました！");
+      alert("お気に入りデッキ「" + title + "」（" + ordered.length + "枚 / 平均接続数: " + st.avgConn + "人）を保存しました！");
     }
 
-    async function loadFavoriteDeckById(deckId) {
+    async function loadFavoriteDeckById(deckId, isRematch = false) {
       if (!myProfileData || !myProfileData.favoriteDecks) return;
       const found = myProfileData.favoriteDecks.find(d => d.deckId === deckId);
       if (!found) return;
       try {
-        const ok = await applyDeckCodeToHome(found.deckCode);
+        const ok = await applyDeckCodeToTarget(found.deckCode, isRematch);
         if (ok) {
-          alert("お気に入りデッキ「" + found.title + "」（" + selectedActorSet.size + "枚）を読み込みました！");
+          const sz = isRematch ? rmSelectedActorSet.size : selectedActorSet.size;
+          alert("お気に入りデッキ「" + found.title + "」（" + sz + "枚）を読み込みました！");
         }
       } catch (e) {
         alert("デッキの読み込みに失敗しました。");
@@ -2473,21 +2618,27 @@
     }
 
     function renderFavoriteDecksQuickList() {
-      const container = document.getElementById("favoriteDecksQuickList");
-      if (!container) return;
       const favs = (myProfileData && myProfileData.favoriteDecks) ? myProfileData.favoriteDecks : [];
-      if (favs.length === 0) {
-        container.innerHTML = '<div style="font-size:0.74rem;color:var(--muted);">まだ保存されたデッキはありません</div>';
-        return;
-      }
-      container.innerHTML = favs.map(d =>
-        '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:5px;padding:4px 7px;">' +
-        '<span style="font-size:0.78rem;font-weight:bold;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">⭐ ' + escapeHtml(d.title) + '</span>' +
-        '<div style="display:flex;gap:4px;flex-shrink:0;">' +
-        '<button type="button" class="btn btn-primary btn-xs" style="width:auto;" data-did="' + escapeHtml(d.deckId) + '" onclick="loadFavoriteDeckById(this.dataset.did)">セット</button>' +
-        '<button type="button" class="btn btn-outline btn-xs" data-did="' + escapeHtml(d.deckId) + '" onclick="deleteFavoriteDeckById(this.dataset.did)">削除</button>' +
-        '</div></div>'
-      ).join("");
+      const targets = [
+        { id: "favoriteDecksQuickList", isRematch: false },
+        { id: "rmFavoriteDecksQuickList", isRematch: true }
+      ];
+      targets.forEach(t => {
+        const container = document.getElementById(t.id);
+        if (!container) return;
+        if (favs.length === 0) {
+          container.innerHTML = '<div style="font-size:0.74rem;color:var(--muted);">まだ保存されたデッキはありません</div>';
+          return;
+        }
+        container.innerHTML = favs.map(d =>
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:5px;padding:4px 7px;">' +
+          '<span style="font-size:0.78rem;font-weight:bold;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">⭐ ' + escapeHtml(d.title) + '</span>' +
+          '<div style="display:flex;gap:4px;flex-shrink:0;">' +
+          '<button type="button" class="btn btn-primary btn-xs" style="width:auto;" data-did="' + escapeHtml(d.deckId) + '" onclick="loadFavoriteDeckById(this.dataset.did, ' + t.isRematch + ')">セット</button>' +
+          (!t.isRematch ? '<button type="button" class="btn btn-outline btn-xs" data-did="' + escapeHtml(d.deckId) + '" onclick="deleteFavoriteDeckById(this.dataset.did)">削除</button>' : '') +
+          '</div></div>'
+        ).join("");
+      });
     }
 
     async function exportDeckShareCode(isRematch) {
@@ -2515,41 +2666,10 @@
       const raw = (inp.value || "").trim();
       if (!raw) return;
       try {
-        if (isRematch) {
-          const parsed = await decodeDeckCode(raw);
-          const actors = Array.isArray(parsed.a) ? parsed.a : [];
-          const customs = Array.isArray(parsed.c) ? parsed.c : [];
-          if (actors.length < 4) {
-            alert("コード内の有効カード数が4枚未満です。");
-            return;
-          }
-          const masterSet = new Set(allActorsMaster);
-          const validCustoms = [];
-          const validSelected = new Set();
-          customs.forEach(c => {
-            const s = String(c).trim();
-            if (s && !masterSet.has(s) && !validCustoms.includes(s)) validCustoms.push(s);
-          });
-          actors.forEach(a => {
-            const s = String(a).trim();
-            if (masterSet.has(s)) {
-              validSelected.add(s);
-            } else if (s) {
-              if (!validCustoms.includes(s)) validCustoms.push(s);
-              validSelected.add(s);
-            }
-          });
-          rmCustomActorsList = validCustoms;
-          rmSelectedActorSet = validSelected;
-          renderRmCustomActorChips();
-          updateRmMaxActorCount();
-          renderRmActorChecklist();
-          alert("デッキを読み込みました！（合計 " + validSelected.size + "枚）");
-        } else {
-          const ok = await applyDeckCodeToHome(raw);
-          if (ok) {
-            alert("デッキを読み込みました！（合計 " + selectedActorSet.size + "枚）");
-          }
+        const ok = await applyDeckCodeToTarget(raw, isRematch);
+        if (ok) {
+          const sz = isRematch ? rmSelectedActorSet.size : selectedActorSet.size;
+          alert("デッキを読み込みました！（合計 " + sz + "枚）");
         }
         inp.value = "";
       } catch (err) {
@@ -2659,7 +2779,6 @@
         avatar: savedAvatar,
         settings: {
           roomName: ("【挑戦】" + ev.title).slice(0, 40),
-          roomDesc: "期間限定イベント「" + ev.boss_name + "」討伐戦",
           endlessMode: false,
           declareMode: false,
           startHandSize: 5,
@@ -2694,7 +2813,6 @@
         avatar: savedAvatar,
         settings: {
           roomName: pName + " vs 自分の再現AI",
-          roomDesc: "自分の再現AIとの1対1練習",
           endlessMode: false,
           declareMode: false,
           startHandSize: 5,
@@ -2731,7 +2849,6 @@
         avatar: savedAvatar,
         settings: {
           roomName: pName + " vs " + friendName + "(再現AI)",
-          roomDesc: "フレンド再現AI対戦（" + friendName + " とフレンドのプレイヤーのみ入室可）",
           endlessMode: false,
           declareMode: false,
           friendsOnly: true,
@@ -2783,7 +2900,6 @@
       }
       sendSafe({ action: "FRIEND_ACTION", targetClientId: rawId, op: "REQUEST" });
       inp.value = "";
-      alert("ID「" + rawId + "」へフレンド申請を送信しました。");
     }
 
     function copyMyPlayerId() {
@@ -2849,7 +2965,7 @@
           const rawLastLogin = u.lastLoginAt || u.last_login_at || u.lastLogin || "";
           const statusBadge = isOnlineNow
             ? '<span class="phase-badge phase-lobby">🟢 ' + escapeHtml(u.status || (onlineUser && onlineUser.status) || "オンライン") + '</span>'
-            : '<span class="status-tag">最終ログイン: ' + escapeHtml(rawLastLogin || "記録なし") + '</span>';
+            : '<span class="status-tag">最終イン: ' + escapeHtml(rawLastLogin || "記録なし") + '</span>';
 
           html += '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid #e2e8f0;">' +
             renderStackedUserHtml({ id: u.clientId, name: u.name, avatar: u.avatar, equippedTitle: u.equippedTitle, equippedColor: u.equippedColor, isAI: false }) +
@@ -2865,7 +2981,7 @@
       bodyEl.innerHTML = html;
     }
 
-    // --------- 統合プロフィール・戦績・称号（最大3枠・折りたたみ）・公開範囲設定モーダル ---------
+    // --------- 統合プロフィール・戦績・称号（検索時キーボード維持＆獲得済み絞り込み＆枠1解除） ---------
     function openMyProfileModal() {
       if (myProfileData) {
         activeViewedProfile = myProfileData;
@@ -2904,9 +3020,21 @@
       renderTitleCatalogSection();
     }
 
+    function toggleCatalogUnlockedOnly() {
+      catalogUnlockedOnly = !catalogUnlockedOnly;
+      const btn = document.getElementById("pmCatalogUnlockedToggleBtn");
+      if (btn) {
+        btn.className = catalogUnlockedOnly ? "btn btn-primary btn-xs" : "btn btn-outline btn-xs";
+        btn.style.width = "auto";
+        btn.textContent = catalogUnlockedOnly ? "✅ 獲得済みのみ表示中" : "🔍 獲得済みのみ表示";
+      }
+      renderTitleCatalogItemsOnly();
+    }
+
     function onCatalogSearchInput(val) {
       catalogSearchQuery = val;
-      renderTitleCatalogSection();
+      // 入力ボックス自体は再描画せずリスト要素だけを更新することでモバイルキーボードが閉じないようにする
+      renderTitleCatalogItemsOnly();
     }
 
     function toggleEquipTitleSlot(titleLabel) {
@@ -2914,6 +3042,7 @@
       const curList = (myProfileData.equippedTitles || []).map(x => x.label);
       const idx = curList.indexOf(titleLabel);
       if (idx >= 0) {
+        // 枠1を外した場合、自動的に枠2が枠1に繰り上がる
         curList.splice(idx, 1);
       } else {
         if (curList.length >= 3) {
@@ -2948,9 +3077,7 @@
       const container = document.getElementById("pmTitleCatalogContainer");
       if (!container || !activeViewedProfile || activeViewedProfile.clientId !== clientId) return;
       const catalog = activeViewedProfile.titleCatalog || {};
-      const equippedList = (activeViewedProfile.equippedTitles || []).map(x => x.label);
 
-      // 「観戦」の称号は「対戦・優勝」と同じ分類に統合
       const mergedMatchWinItems = [
         ...(catalog.matchWin || []),
         ...(catalog.life || []).filter(it => (it.label || "").includes("観戦") || (it.desc || "").includes("観戦"))
@@ -2970,6 +3097,32 @@
         return '<button type="button" class="' + cls + '" data-tab="' + t.key + '" onclick="setCatalogTab(this.dataset.tab)">' + t.label + '</button>';
       }).join("");
 
+      const toggleCls = catalogUnlockedOnly ? "btn btn-primary btn-xs" : "btn btn-outline btn-xs";
+      const toggleTxt = catalogUnlockedOnly ? "✅ 獲得済みのみ表示中" : "🔍 獲得済みのみ表示";
+
+      container.innerHTML =
+        '<div class="catalog-tabs">' + tabsHtml + '</div>' +
+        '<div class="inline-add-row" style="margin-bottom:4px;">' +
+        '<input type="text" id="pmCatalogSearchInput" value="' + escapeHtml(catalogSearchQuery) + '" placeholder="🔍 称号名・作品名・声優名で検索..." oninput="onCatalogSearchInput(this.value)" style="padding:6px 8px;font-size:0.8rem;" />' +
+        '<button type="button" id="pmCatalogUnlockedToggleBtn" class="' + toggleCls + '" style="width:auto;white-space:nowrap;" onclick="toggleCatalogUnlockedOnly()">' + toggleTxt + '</button>' +
+        '</div>' +
+        '<div class="catalog-list" id="pmTitleCatalogList"></div>';
+
+      renderTitleCatalogItemsOnly();
+    }
+
+    function renderTitleCatalogItemsOnly() {
+      const listEl = document.getElementById("pmTitleCatalogList");
+      if (!listEl || !activeViewedProfile || activeViewedProfile.clientId !== clientId) return;
+      const catalog = activeViewedProfile.titleCatalog || {};
+      const equippedList = (activeViewedProfile.equippedTitles || []).map(x => x.label);
+
+      const mergedMatchWinItems = [
+        ...(catalog.matchWin || []),
+        ...(catalog.life || []).filter(it => (it.label || "").includes("観戦") || (it.desc || "").includes("観戦"))
+      ];
+      const loginOnlyItems = (catalog.life || []).filter(it => !((it.label || "").includes("観戦") || (it.desc || "").includes("観戦")));
+
       let rawItems = [];
       if (currentCatalogTab === "matchWin") {
         rawItems = mergedMatchWinItems;
@@ -2979,52 +3132,52 @@
         rawItems = catalog[currentCatalogTab] || [];
       }
 
+      if (catalogUnlockedOnly) {
+        rawItems = rawItems.filter(it => Boolean(it.unlocked));
+      }
+
       const q = catalogSearchQuery.trim().toLowerCase();
       const filtered = q
         ? rawItems.filter(it => it.label.toLowerCase().includes(q) || it.desc.toLowerCase().includes(q))
         : rawItems;
 
-      let listHtml = "";
       if (filtered.length === 0) {
-        listHtml = '<div style="padding:10px;color:var(--muted);font-size:0.78rem;text-align:center;">該当する称号データがありません（200枚以上の部屋で対戦するとアニメ・声優称号が進みます）</div>';
-      } else {
-        listHtml = filtered.slice(0, 80).map(it => {
-          const pct = Math.min(100, Math.round((it.current / Math.max(1, it.target)) * 100));
-          const badgeHtml = renderTitleBadge(it.label, it.color);
-          const statusTxt = it.unlocked
-            ? '<span style="color:var(--success);font-weight:bold;">✅ 獲得済 (' + it.current + '/' + it.target + ')</span>'
-            : '<span style="color:var(--muted);">🔒 未獲得 (' + it.current + '/' + it.target + ')</span>';
-
-          let actionBtn = "";
-          if (it.unlocked) {
-            const slotIdx = equippedList.indexOf(it.label);
-            if (slotIdx >= 0) {
-              actionBtn = '<button type="button" class="btn btn-outline btn-xs" data-tlabel="' + escapeHtml(it.label) + '" onclick="toggleEquipTitleSlot(this.dataset.tlabel)">外す(枠' + (slotIdx + 1) + ')</button>';
-              if (slotIdx > 0) {
-                actionBtn += ' <button type="button" class="btn btn-accent btn-xs" style="width:auto;" data-tlabel="' + escapeHtml(it.label) + '" onclick="promoteTitleToMain(this.dataset.tlabel)">枠1にする</button>';
-              }
-            } else {
-              actionBtn = '<button type="button" class="btn btn-primary btn-xs" style="width:auto;" data-tlabel="' + escapeHtml(it.label) + '" onclick="toggleEquipTitleSlot(this.dataset.tlabel)">セット(最大3)</button>';
-            }
-          }
-          if (isGM && currentCatalogTab === "special") {
-            actionBtn += ' <button type="button" class="btn btn-danger btn-xs" data-uid="' + escapeHtml(activeViewedProfile.clientId) + '" data-tid="' + escapeHtml(it.id) + '" onclick="gmRevokeTitle(this.dataset.uid, this.dataset.tid)">剥奪</button>';
-          }
-
-          return '<div class="catalog-item ' + (it.unlocked ? "unlocked" : "") + '">' +
-            '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
-            '<div>' + badgeHtml + '</div>' +
-            '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">' + statusTxt + actionBtn + '</div>' +
-            '</div>' +
-            '<div style="font-size:0.72rem;color:#475569;margin-top:3px;">条件: ' + escapeHtml(it.desc) + '</div>' +
-            '<div class="progress-bar-bg"><div class="progress-bar-fill ' + (it.unlocked ? "done" : "") + '" style="width:' + pct + '%;"></div></div>' +
-            '</div>';
-        }).join("");
+        listEl.innerHTML = '<div style="padding:10px;color:var(--muted);font-size:0.78rem;text-align:center;">該当する称号データがありません（200枚以上の部屋で対戦するとアニメ・声優称号が進みます）</div>';
+        return;
       }
 
-      container.innerHTML = '<div class="catalog-tabs">' + tabsHtml + '</div>' +
-        '<input type="text" value="' + escapeHtml(catalogSearchQuery) + '" placeholder="🔍 称号名・作品名・声優名で検索..." oninput="onCatalogSearchInput(this.value)" style="padding:6px 8px;font-size:0.8rem;" />' +
-        '<div class="catalog-list">' + listHtml + '</div>';
+      listEl.innerHTML = filtered.slice(0, 100).map(it => {
+        const pct = Math.min(100, Math.round((it.current / Math.max(1, it.target)) * 100));
+        const badgeHtml = renderTitleBadge(it.label, it.color);
+        const statusTxt = it.unlocked
+          ? '<span style="color:var(--success);font-weight:bold;">✅ 獲得済 (' + it.current + '/' + it.target + ')</span>'
+          : '<span style="color:var(--muted);">🔒 未獲得 (' + it.current + '/' + it.target + ')</span>';
+
+        let actionBtn = "";
+        if (it.unlocked) {
+          const slotIdx = equippedList.indexOf(it.label);
+          if (slotIdx >= 0) {
+            actionBtn = '<button type="button" class="btn btn-outline btn-xs" data-tlabel="' + escapeHtml(it.label) + '" onclick="toggleEquipTitleSlot(this.dataset.tlabel)">外す(枠' + (slotIdx + 1) + ')</button>';
+            if (slotIdx > 0) {
+              actionBtn += ' <button type="button" class="btn btn-accent btn-xs" style="width:auto;" data-tlabel="' + escapeHtml(it.label) + '" onclick="promoteTitleToMain(this.dataset.tlabel)">枠1にする</button>';
+            }
+          } else {
+            actionBtn = '<button type="button" class="btn btn-primary btn-xs" style="width:auto;" data-tlabel="' + escapeHtml(it.label) + '" onclick="toggleEquipTitleSlot(this.dataset.tlabel)">セット(最大3)</button>';
+          }
+        }
+        if (isGM && currentCatalogTab === "special") {
+          actionBtn += ' <button type="button" class="btn btn-danger btn-xs" data-uid="' + escapeHtml(activeViewedProfile.clientId) + '" data-tid="' + escapeHtml(it.id) + '" onclick="gmRevokeTitle(this.dataset.uid, this.dataset.tid)">剥奪</button>';
+        }
+
+        return '<div class="catalog-item ' + (it.unlocked ? "unlocked" : "") + '">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
+          '<div>' + badgeHtml + '</div>' +
+          '<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">' + statusTxt + actionBtn + '</div>' +
+          '</div>' +
+          '<div style="font-size:0.72rem;color:#475569;margin-top:3px;">条件: ' + escapeHtml(it.desc) + '</div>' +
+          '<div class="progress-bar-bg"><div class="progress-bar-fill ' + (it.unlocked ? "done" : "") + '" style="width:' + pct + '%;"></div></div>' +
+          '</div>';
+      }).join("");
     }
 
     function renderProfileModalContent(prof, isSelf) {
@@ -3038,10 +3191,14 @@
       const st = prof.stats || {};
       const gLv = prof.ghostLevel || { level: 1, exp: 0, nextExp: 12, distinctAnimes: 0 };
 
-      // [メイン]表記は削除し、セット中の称号バッジのみをシンプルに表示
       const eqList = prof.equippedTitles || [];
       const eqBadgesHtml = eqList.length > 0
-        ? eqList.map(t => renderTitleBadge(t.label, t.color || "gold")).join(" ")
+        ? eqList.map((t, idx) =>
+          '<span style="display:inline-flex;align-items:center;gap:2px;">' +
+          renderTitleBadge(t.label, t.color || "gold") +
+          (isSelf ? '<button type="button" class="btn btn-outline btn-xs" style="padding:1px 5px;font-size:0.66rem;" title="枠' + (idx + 1) + 'を外す（後ろの枠が繰り上がります）" data-tlabel="' + escapeHtml(t.label) + '" onclick="toggleEquipTitleSlot(this.dataset.tlabel)">✕</button>' : '') +
+          '</span>'
+        ).join(" ")
         : '<span style="font-size:0.76rem;color:var(--muted);">称号未セット</span>';
 
       let friendBtnHtml = "";
@@ -3084,8 +3241,8 @@
           '<input type="text" id="pmNameInput" value="' + escapeHtml(prof.name || "") + '" maxlength="24" />' +
           '</div>' +
           '<div class="form-row" style="margin-bottom:8px;">' +
-          '<label>自己紹介・所属（最大80文字）</label>' +
-          '<input type="text" id="pmBioInput" maxlength="80" value="' + escapeHtml(prof.bio || "") + '" placeholder="例: 現役生です！ラブライブとジャンプ作品が好きです" />' +
+          '<label>自己紹介・所属（改行可・最大120文字）</label>' +
+          '<textarea id="pmBioInput" rows="3" maxlength="120" placeholder="例: 現役生です！&#10;ラブライブとジャンプ作品が好きです">' + escapeHtml(prof.bio || "") + '</textarea>' +
           '</div>' +
           '<div style="font-size:0.78rem;font-weight:bold;color:#334155;margin-bottom:4px;">👁️ 他プレイヤーへの公開設定（チェックONで公開）</div>' +
           '<div style="display:flex;flex-wrap:wrap;gap:10px;font-size:0.8rem;margin-bottom:8px;">' +
@@ -3098,11 +3255,10 @@
       } else {
         html += '<div class="replay-section-box">' +
           '<div style="font-size:0.76rem;font-weight:bold;color:var(--muted);margin-bottom:4px;">自己紹介</div>' +
-          '<div style="font-size:0.86rem;word-break:break-word;">' + escapeHtml(prof.bio || "（自己紹介はまだ設定されていません）") + '</div>' +
+          '<div style="font-size:0.86rem;word-break:break-word;white-space:pre-wrap;">' + escapeHtml(prof.bio || "（自己紹介はまだ設定されていません）") + '</div>' +
           '</div>';
       }
 
-      // GM権限持ちは非公開項目も含め全員の戦績・詳細を閲覧可能
       const canSeeStats = Boolean(st.visible || isGM);
       const canSeeAnimes = Boolean(st.animesVisible || isGM);
       const canSeeActors = Boolean(st.actorsVisible || isGM);
@@ -3142,7 +3298,6 @@
       }
       html += '</div>';
 
-      // GMが他人のプロフィールを開いた場合、その人の所持称号一覧も確認可能にする
       if (!isSelf && isGM && prof.titles && prof.titles.length > 0) {
         const gmUserTitlesHtml = prof.titles.map(t => renderTitleBadge(t.label, t.color || "gold")).join(" ");
         html += '<div class="replay-section-box">' +
@@ -3157,7 +3312,7 @@
           '<span id="pmTitleCatalogArrow">▼ 開く</span>' +
           '</button>' +
           '<div id="pmTitleCatalogWrapper" class="accordion-body hidden">' +
-          '<div style="font-size:0.74rem;color:var(--muted);margin-bottom:6px;">※最大3つまでセットでき、枠1が普段アイコン下に表示されます。</div>' +
+          '<div style="font-size:0.74rem;color:var(--muted);margin-bottom:6px;">※最大3つまでセットでき、枠1が普段アイコン下に表示されます（枠1を外すと枠2が自動で繰り上がります）。</div>' +
           '<div id="pmTitleCatalogContainer"></div>' +
           '</div>';
 
@@ -3376,7 +3531,7 @@
               '<button type="button" class="btn btn-outline btn-xs" data-mid="' + escapeHtml(m.msg_id) + '" data-nextread="' + (!m.is_read) + '" onclick="gmToggleMailRead(this.dataset.mid, this.dataset.nextread)">' + (m.is_read ? "未読に戻す" : "既読にする") + '</button>' +
               '<button type="button" class="btn btn-danger btn-xs" data-mid="' + escapeHtml(m.msg_id) + '" onclick="gmDeleteMail(this.dataset.mid)">削除</button>' +
               '</div></div>' +
-              '<div style="margin-top:5px;font-size:0.84rem;word-break:break-word;">' + escapeHtml(m.body) + '</div>' +
+              '<div style="margin-top:5px;font-size:0.84rem;word-break:break-word;white-space:pre-wrap;">' + escapeHtml(m.body) + '</div>' +
               '</div>';
           }).join("")
           : '<div style="padding:14px;text-align:center;color:var(--muted);font-size:0.82rem;">該当するメッセージはありません</div>';
@@ -3439,7 +3594,7 @@
             '<div style="font-size:0.74rem;color:#701a75;font-weight:bold;">' +
             '[' + escapeHtml(w.time) + '] ' + escapeHtml(w.channel) + '：' + escapeHtml(w.senderName) + ' → ' + escapeHtml(w.toName) +
             '</div>' +
-            '<div style="font-size:0.84rem;margin-top:3px;word-break:break-word;">' +
+            '<div style="font-size:0.84rem;margin-top:3px;word-break:break-word;white-space:pre-wrap;">' +
             (w.text ? escapeHtml(w.text) : '') +
             (w.imageCount > 0 ? ' [📷 画像' + w.imageCount + '枚]' : '') +
             '</div></div>'
@@ -3710,7 +3865,9 @@
       const isHidden = body.classList.toggle("hidden");
       arrow.textContent = isHidden ? "▼ 開く" : "▲ 閉じる";
       if (!isHidden) {
-        renderAiConfigs();
+        // 既存のAI設定入力値を消さないよう preserve=true でセレクト選択肢のみ同期
+        renderAiConfigs(false);
+        updateDeckConnectivityPreviews();
       }
     }
 
@@ -3719,6 +3876,11 @@
       const arrow = document.getElementById("rematchSettingsArrow");
       const isHidden = body.classList.toggle("hidden");
       arrow.textContent = isHidden ? "▼ 開く" : "▲ 閉じる";
+      if (!isHidden) {
+        rmSettingsDirty = true;
+        renderFavoriteDecksQuickList();
+        updateDeckConnectivityPreviews();
+      }
     }
 
     function hasCommonAnimeLocal(actorA, actorB) {
@@ -3786,7 +3948,6 @@
       }).join("");
     }
 
-    // --------- 通知クリックで該当チャットメッセージへジャンプ ---------
     function jumpToChatMessage(msgId, isGlobal) {
       let targetBoxId = "homeChatMessages";
       if (!isGlobal && state) {
@@ -3828,11 +3989,11 @@
       }, 4500);
     }
 
-    function showLoginToast(name, avatar) {
+    function showFriendLoginToast(name, avatar) {
       showToast({
-        title: "🔔 ログイン通知",
-        titleColor: "#93c5fd",
-        body: escapeHtml(name) + " さんがアクセスしました",
+        title: "🤝 フレンドログイン通知",
+        titleColor: "#86efac",
+        body: escapeHtml(name) + " さんがオンラインになりました",
         avatar
       });
     }
@@ -3937,7 +4098,6 @@
       }
     }
 
-    // --------- 個人チャット（内緒モード）宛先プルダウン更新 ---------
     function updateChatTargetSelectors() {
       const homeSel = document.getElementById("homeChatTargetSelect");
       if (homeSel) {
@@ -3969,7 +4129,6 @@
       });
     }
 
-    // --------- メンション候補表示・選択ロジック ---------
     function getPopupIdForInput(inputId) {
       if (inputId === "homeChatInput") return "homeChatMentionPopup";
       if (inputId === "lobbyChatInput") return "lobbyChatMentionPopup";
@@ -4097,7 +4256,8 @@
           return;
         }
       }
-      if (event.key === "Enter") {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
         sendChat(inputId, targetSelectId);
       }
     }
@@ -4106,15 +4266,17 @@
     function canUserSeeRoom(r) {
       if (isGM) return true;
       if (r.hostId === clientId) return true;
+
+      if (r.isTournament && Array.isArray(r.allowedTourneyIds) && r.allowedTourneyIds.length > 0) {
+        if (!r.allowedTourneyIds.includes(clientId)) return false;
+      }
+
       const myFriendSet = new Set((myFriendsData.friends || []).map(f => f.clientId));
 
-      // フレンド限定ルームの場合、ホストとフレンドでなければ非表示
       if (r.friendsOnly && !myFriendSet.has(r.hostId)) {
         return false;
       }
 
-      // 部屋内で他プレイヤーの再現AI（ghostTargetIds）を使用している場合、
-      // その再現AIの本人（自分・ホスト・フレンド）以外のユーザーには非表示（A→Bフレンド、B→Cフレンド、A→C非フレンド時のCを除外）
       const ghostOwners = Array.isArray(r.ghostTargetIds) ? r.ghostTargetIds : [];
       for (const ownerId of ghostOwners) {
         if (!ownerId || ownerId === clientId || ownerId === r.hostId) continue;
@@ -4173,13 +4335,11 @@
         const friendOnlyBadge = r.friendsOnly ? '<span class="title-badge title-green">🔒 フレンド限定</span>' : "";
         const tourneyBadge = r.isTournament ? '<span class="title-badge title-gold">🏆 公式大会</span>' : "";
         const evBadge = r.eventTitle ? '<span class="title-badge title-red">🔥 ' + escapeHtml(r.eventTitle) + '</span>' : "";
-        const descHtml = r.roomDesc ? '<div class="room-card-desc">' + escapeHtml(r.roomDesc) + '</div>' : "";
         return '<div class="room-card">' +
           '<div class="room-card-header">' +
           '<div class="room-card-title">🏠 ' + escapeHtml(r.roomName) + ' ' + friendOnlyBadge + ' ' + tourneyBadge + ' ' + evBadge + ' ' + countBadge + '</div>' +
           phaseBadge +
           '</div>' +
-          descHtml +
           '<div class="room-card-meta">' +
           '<span>👑 ホスト: <strong>' + escapeHtml(r.hostName) + '</strong> ／ 人間 ' + r.humanCount + '人 + AI ' + r.aiCount + '人 ／ ' + modeTxt + '・' + judgeTxt + '（' + r.actorCount + '枚' + customTxt + '）</span>' +
           '</div>' +
@@ -4197,6 +4357,7 @@
       Object.keys(actorAnimesMaster).forEach(k => {
         actorAnimesSetMaster[k] = new Set(actorAnimesMaster[k]);
       });
+      actorCoactorsMap = d.actorCoactors || {};
       allAnimesMaster = d.allAnimes || [];
       updateMaxActorCount();
       selectTopActors(220);
@@ -4231,6 +4392,7 @@
       } else {
         el.innerHTML = ' <span style="color:var(--muted);">(※200枚未満)</span>';
       }
+      updateDeckConnectivityPreviews();
     }
 
     function addCustomActor(rawName) {
@@ -4419,40 +4581,57 @@
       if (!state || (state.hostId !== clientId && !isGM)) return;
       if (rmSettingsInitializedMatch === state.matchCount) return;
       rmSettingsInitializedMatch = state.matchCount;
+      rmSettingsDirty = false;
 
       const s = state.settings || {};
       document.getElementById("rmEndlessSelect").value = s.endlessMode ? "1" : "0";
       document.getElementById("rmDeclareModeSelect").value = s.declareMode ? "1" : "0";
+      document.getElementById("rmFriendsOnlyCheck").checked = Boolean(s.friendsOnly);
       document.getElementById("rmStartHandInput").value = s.startHandSize || 5;
       document.getElementById("rmExtraCardInput").value = s.extraCard || 3;
       toggleRmExtraRow();
 
       const aiList = s.aiList || state.aiConfigs || [];
       document.getElementById("rmAiCountInput").value = aiList.length;
-      renderRmAiConfigs(aiList);
+      renderRmAiConfigs(aiList, false);
 
       rmCustomActorsList = (s.customActors || []).slice();
       rmSelectedActorSet = new Set(s.selectedActors || []);
       renderRmCustomActorChips();
       updateRmMaxActorCount();
       renderRmActorChecklist();
+      renderFavoriteDecksQuickList();
+      updateDeckConnectivityPreviews();
     }
 
     function toggleRmExtraRow() {
+      rmSettingsDirty = true;
       const isEndless = document.getElementById("rmEndlessSelect").value === "1";
       document.getElementById("rmExtraCardRow").classList.toggle("hidden", !isEndless);
     }
 
-    function renderRmAiConfigs(presetList = null) {
-      const aiCount = Math.min(10, Math.max(0, parseInt(document.getElementById("rmAiCountInput").value) || 0));
+    function renderRmAiConfigs(presetList = null, markDirty = false) {
+      if (markDirty) rmSettingsDirty = true;
       const container = document.getElementById("rmAiConfigContainer");
+      const existingInputs = container ? Array.from(container.querySelectorAll(".rm-ai-pct-input")) : [];
+      const aiCount = Math.min(10, Math.max(0, parseInt(document.getElementById("rmAiCountInput").value) || 0));
       const friends = myFriendsData.friends || [];
       const parts = [];
+
       for (let i = 1; i <= aiCount; i++) {
-        const prev = (presetList && presetList[i - 1]) ? presetList[i - 1] : null;
-        const pct = prev ? prev.pct : 80;
-        const ghostId = prev ? (prev.ghostTargetId || "") : "";
-        const ghostName = prev ? (prev.name || "") : "";
+        let pct = 80;
+        let ghostId = "";
+        let ghostName = "";
+
+        if (presetList && presetList[i - 1]) {
+          pct = presetList[i - 1].pct;
+          ghostId = presetList[i - 1].ghostTargetId || "";
+          ghostName = presetList[i - 1].name || "";
+        } else if (existingInputs[i - 1]) {
+          pct = existingInputs[i - 1].value || 80;
+          ghostId = existingInputs[i - 1].dataset.ghostId || "";
+          ghostName = existingInputs[i - 1].dataset.ghostName || "";
+        }
 
         let typeOpts = '<option value="" ' + (!ghostId ? "selected" : "") + '>通常AI（知識率指定）</option>';
         typeOpts += '<option value="' + escapeHtml(clientId) + '" data-gname="👻 ' + escapeHtml(getCurrentPlayerName()) + '(再現AI)" ' + (ghostId === clientId ? "selected" : "") + '>👻 自分の再現AI</option>';
@@ -4469,7 +4648,7 @@
           '<select class="rm-ai-type-select" style="margin-bottom:5px;" onchange="onRmAiTypeChange(this)">' + typeOpts + '</select>' +
           '<div class="rm-ai-pct-wrap ' + (ghostId ? "hidden" : "") + '">' +
           '<label style="font-size:0.74rem;">アニメ知識率 (%)</label>' +
-          '<input type="number" class="rm-ai-pct-input" data-ghost-id="' + escapeHtml(ghostId) + '" data-ghost-name="' + escapeHtml(ghostName) + '" value="' + pct + '" min="1" max="100" />' +
+          '<input type="number" class="rm-ai-pct-input" data-ghost-id="' + escapeHtml(ghostId) + '" data-ghost-name="' + escapeHtml(ghostName) + '" value="' + pct + '" min="1" max="100" oninput="rmSettingsDirty=true" />' +
           '</div></div>'
         );
       }
@@ -4477,6 +4656,7 @@
     }
 
     function onRmAiTypeChange(selEl) {
+      rmSettingsDirty = true;
       const box = selEl.closest(".ai-item");
       const pctWrap = box.querySelector(".rm-ai-pct-wrap");
       const pctInp = box.querySelector(".rm-ai-pct-input");
@@ -4507,6 +4687,7 @@
       const inp = document.getElementById("rmCustomActorInput");
       const name = inp.value.trim();
       if (!name) return;
+      rmSettingsDirty = true;
       if (!allActorsMaster.includes(name) && !rmCustomActorsList.includes(name)) {
         rmCustomActorsList.push(name);
       }
@@ -4518,6 +4699,7 @@
     }
 
     function removeRmCustomActor(idx) {
+      rmSettingsDirty = true;
       const removed = rmCustomActorsList[idx];
       if (removed !== undefined) {
         rmCustomActorsList.splice(idx, 1);
@@ -4552,6 +4734,7 @@
         alert("改行区切りで名前を入力してください。");
         return;
       }
+      rmSettingsDirty = true;
 
       if (replaceMode) {
         rmSelectedActorSet.clear();
@@ -4613,6 +4796,7 @@
     }
 
     function selectRmTopActors(n) {
+      rmSettingsDirty = true;
       rmSelectedActorSet = new Set([
         ...rmCustomActorsList,
         ...allActorsMaster.slice(0, Math.min(n, allActorsMaster.length))
@@ -4621,6 +4805,7 @@
     }
 
     function selectRmFilteredActors(flag) {
+      rmSettingsDirty = true;
       const filtered = getRmFilteredActors();
       for (let i = 0; i < filtered.length; i++) {
         if (flag) {
@@ -4636,6 +4821,7 @@
       const filtered = getRmFilteredActors();
       const container = document.getElementById("rmActorChecklistContainer");
       document.getElementById("rmSelectedActorCountSpan").textContent = rmSelectedActorSet.size;
+      updateDeckConnectivityPreviews();
 
       if (filtered.length === 0) {
         container.innerHTML = '<div style="padding:8px;color:var(--muted);font-size:0.82rem;">該当する声優・作品が見つかりません</div>';
@@ -4662,6 +4848,7 @@
     document.getElementById("rmActorChecklistContainer").addEventListener("change", (e) => {
       const target = e.target;
       if (target && target.type === "checkbox" && target.dataset.actor !== undefined) {
+        rmSettingsDirty = true;
         const actorName = target.dataset.actor;
         if (target.checked) {
           rmSelectedActorSet.add(actorName);
@@ -4670,6 +4857,7 @@
         }
         target.parentElement.classList.toggle("checked", target.checked);
         document.getElementById("rmSelectedActorCountSpan").textContent = rmSelectedActorSet.size;
+        updateDeckConnectivityPreviews();
       }
     });
 
@@ -4879,11 +5067,26 @@
         const msg = JSON.parse(ev.data);
         if (msg.type === "PONG") return;
 
+        if (msg.type === "BANNED_LOCKOUT") {
+          const banEl = document.getElementById("banLockoutScreen");
+          const banMsgEl = document.getElementById("banLockoutMsg");
+          if (banMsgEl && msg.message) banMsgEl.textContent = msg.message;
+          if (banEl) banEl.classList.remove("hidden");
+          return;
+        }
+
         if (msg.type === "MY_PROFILE_DATA") {
           myProfileData = msg.profile;
+          if (myProfileData && myProfileData.avatar && !savedAvatar) {
+            savedAvatar = myProfileData.avatar;
+            localStorage.setItem("va_player_avatar", savedAvatar);
+            avatarPreviewEl.src = savedAvatar;
+          }
           if (msg.friendsData) {
             myFriendsData = msg.friendsData;
             updateFriendBadge();
+            // 既存のAI設定入力値を保持したままプルダウン選択肢のみ更新
+            renderAiConfigs(false);
             if (!document.getElementById("friendsModalBackdrop").classList.contains("hidden")) {
               renderFriendsModalContent();
             }
@@ -4939,6 +5142,11 @@
             if (isSelf) myProfileData = prof;
             renderProfileModalContent(prof, isSelf);
           }
+          return;
+        }
+        if (msg.type === "CANDIDATE_USERS_LIST") {
+          allCandidateUsers = msg.users || [];
+          renderTourneyCandidateCheckboxes();
           return;
         }
         if (msg.type === "TRANSFER_RESULT") {
@@ -5010,8 +5218,8 @@
           renderFeaturedDecks();
           return;
         }
-        if (msg.type === "USER_LOGIN_NOTIFY") {
-          showLoginToast(msg.name, msg.avatar);
+        if (msg.type === "FRIEND_LOGIN_NOTIFY") {
+          showFriendLoginToast(msg.name, msg.avatar);
           return;
         }
         if (msg.type === "ONLINE_USERS") {
@@ -5020,6 +5228,9 @@
           updateChatTargetSelectors();
           if (!document.getElementById("friendsModalBackdrop").classList.contains("hidden")) {
             renderFriendsModalContent();
+          }
+          if (!document.getElementById("gmTourneyCandidatesBox").classList.contains("hidden")) {
+            renderTourneyCandidateCheckboxes();
           }
           return;
         }
@@ -5164,31 +5375,37 @@
       document.getElementById("extraCardRow").classList.toggle("hidden", !isEndless);
     }
 
-    function renderAiConfigs() {
-      const aiCount = Math.min(10, Math.max(0, parseInt(document.getElementById("aiCountInput").value) || 0));
+    function renderAiConfigs(forceReset = false) {
       const container = document.getElementById("aiConfigContainer");
+      const existingInputs = !forceReset && container ? Array.from(container.querySelectorAll(".ai-pct-input")) : [];
+      const aiCount = Math.min(10, Math.max(0, parseInt(document.getElementById("aiCountInput").value) || 0));
       const friends = myFriendsData.friends || [];
       const parts = [];
       for (let i = 1; i <= aiCount; i++) {
-        let typeOpts = '<option value="">通常AI（知識率指定）</option>';
-        typeOpts += '<option value="' + escapeHtml(clientId) + '" data-gname="👻 ' + escapeHtml(getCurrentPlayerName()) + '(再現AI)">👻 自分の再現AI</option>';
+        const prevInp = existingInputs[i - 1];
+        const prevPct = prevInp ? (prevInp.value || 80) : 80;
+        const prevGid = prevInp ? (prevInp.dataset.ghostId || "") : "";
+        const prevGname = prevInp ? (prevInp.dataset.ghostName || "") : "";
+
+        let typeOpts = '<option value="" ' + (!prevGid ? "selected" : "") + '>通常AI（知識率指定）</option>';
+        typeOpts += '<option value="' + escapeHtml(clientId) + '" data-gname="👻 ' + escapeHtml(getCurrentPlayerName()) + '(再現AI)" ' + (prevGid === clientId ? "selected" : "") + '>👻 自分の再現AI</option>';
         friends.forEach(f => {
-          typeOpts += '<option value="' + escapeHtml(f.clientId) + '" data-gname="👻 ' + escapeHtml(f.name) + '(再現AI)">👻 ' + escapeHtml(f.name) + '(再現AI)</option>';
+          typeOpts += '<option value="' + escapeHtml(f.clientId) + '" data-gname="👻 ' + escapeHtml(f.name) + '(再現AI)" ' + (prevGid === f.clientId ? "selected" : "") + '>👻 ' + escapeHtml(f.name) + '(再現AI)</option>';
         });
 
         parts.push(
           '<div class="ai-item">' +
           '<label>AI-' + i + ' のタイプ</label>' +
           '<select class="ai-type-select" style="margin-bottom:5px;" onchange="onHomeAiTypeChange(this)">' + typeOpts + '</select>' +
-          '<div class="ai-pct-wrap">' +
+          '<div class="ai-pct-wrap ' + (prevGid ? "hidden" : "") + '">' +
           '<label style="font-size:0.74rem;">アニメ知識率 (%)</label>' +
-          '<input type="number" class="ai-pct-input" data-ghost-id="" data-ghost-name="" value="80" min="1" max="100" />' +
+          '<input type="number" class="ai-pct-input" data-ghost-id="' + escapeHtml(prevGid) + '" data-ghost-name="' + escapeHtml(prevGname) + '" value="' + prevPct + '" min="1" max="100" />' +
           '</div></div>'
         );
       }
       container.innerHTML = parts.join("");
     }
-    renderAiConfigs();
+    renderAiConfigs(true);
 
     function onHomeAiTypeChange(selEl) {
       const box = selEl.closest(".ai-item");
@@ -5244,6 +5461,7 @@
 
       const tourneyCheck = document.getElementById("isTournamentRoomCheck");
       const isTournament = Boolean(isGM && tourneyCheck && tourneyCheck.checked);
+      const allowedTourneyIds = isTournament ? Array.from(selectedTourneyUserIds) : [];
       const friendsOnlyCheck = document.getElementById("friendsOnlyRoomCheck");
       const friendsOnly = Boolean(friendsOnlyCheck && friendsOnlyCheck.checked);
 
@@ -5254,7 +5472,6 @@
         avatar: savedAvatar,
         settings: {
           roomName: document.getElementById("roomNameInput").value.trim(),
-          roomDesc: document.getElementById("roomDescInput").value.trim(),
           endlessMode: document.getElementById("endlessSelect").value === "1",
           declareMode: document.getElementById("declareModeSelect").value === "1",
           startHandSize: parseInt(document.getElementById("startHandInput").value) || 5,
@@ -5263,6 +5480,7 @@
           customActors: customsArr,
           friendsOnly,
           isTournament,
+          allowedTourneyIds,
           aiList
         }
       });
@@ -5303,7 +5521,8 @@
     }
 
     function restartGame() {
-      if (state && (state.hostId === clientId || isGM) && rmSettingsInitializedMatch === state.matchCount) {
+      // ホストが実際に設定変更操作を行った場合のみ settings を送信（未変更時に設定が上書きされるのを防止）
+      if (state && (state.hostId === clientId || isGM) && rmSettingsInitializedMatch === state.matchCount && rmSettingsDirty) {
         const combined = getRmCombinedActorsList();
         const orderedSelectedActors = combined.filter(a => rmSelectedActorSet.has(a));
         if (orderedSelectedActors.length < 4) {
@@ -5326,6 +5545,7 @@
           settings: {
             endlessMode: document.getElementById("rmEndlessSelect").value === "1",
             declareMode: document.getElementById("rmDeclareModeSelect").value === "1",
+            friendsOnly: document.getElementById("rmFriendsOnlyCheck").checked,
             startHandSize: parseInt(document.getElementById("rmStartHandInput").value) || 5,
             extraCard: parseInt(document.getElementById("rmExtraCardInput").value) || 3,
             selectedActors: orderedSelectedActors,
@@ -5367,7 +5587,6 @@
         const tourneyTag = state.isTournament ? " 🏆【公式大会】" : "";
         const friendTag = (state.settings && state.settings.friendsOnly) ? " 🔒【フレンド限定】" : "";
         document.getElementById("lobbyRoomName").textContent = "🏠 " + state.roomName + friendTag + tourneyTag;
-        document.getElementById("lobbyRoomDesc").textContent = state.roomDesc || "（説明なし）";
         document.getElementById("lobbyDeclareMode").textContent =
           state.settings.declareMode ? "宣言モード" : "選択モード";
         document.getElementById("lobbyActorCount").textContent = state.settings.selectedCount || "-";
@@ -5508,7 +5727,7 @@
       const isSpectator = state.myPid < 0;
       const curP = state.players[state.currentPid];
       const me = isSpectator ? null : state.players[state.myPid];
-      const isMyTurn = state.phase === "PLAYING" && !isSpectator && state.currentPid === state.myPid;
+      const isMyTurn = state.phase === "PLAYING" && !isSpectator && state.currentPid === state.myPid && !me.isAI;
       const isDeclareMode = Boolean(state.settings.declareMode);
 
       document.getElementById("turnBanner").textContent =
@@ -5833,7 +6052,7 @@
     function onSelectHand(idx) {
       if (!state || state.phase !== "PLAYING" || state.myPid < 0 || state.currentPid !== state.myPid) return;
       const me = state.players[state.myPid];
-      if (!me || me.finished || !me.hand[idx]) return;
+      if (!me || me.finished || me.isAI || !me.hand[idx]) return;
 
       if (uiStep === "SELECT_DISCARD") {
         sendSafe({ action: "SKIP_TURN", mode: "EXCHANGE", discardIdx: idx });

@@ -26,7 +26,7 @@ STATIC_DIR = BASE_DIR / "static"
 COAPPEAR_FILE = BASE_DIR / "共演表.xlsx"
 CHARACTER_FILE = BASE_DIR / "キャラ表2.xlsx"
 
-DISCONNECT_GRACE_SECONDS = 180
+DISCONNECT_GRACE_SECONDS = 120  # 2分間切断でゴーストAI代打ちへ移行
 GLOBAL_CHAT_TTL_SECONDS = 86400
 GM_SECRET_KEY = os.environ.get("GM_SECRET_KEY", "").strip()
 GM_ALLOWED_IDS = {
@@ -76,6 +76,8 @@ for row in char_rows:
         if not anime_title:
             continue
         cell_str = str(cell).strip()
+        if cell_str or cell_str in ("nan", "NaN"):
+            pass
         if not cell_str or cell_str in ("nan", "NaN"):
             continue
         roles = [r.strip() for r in cell_str.split("`") if r.strip()]
@@ -165,6 +167,10 @@ for a1, a2, anime in unique_occurrences_full:
     actor_coappear_base.setdefault(a1, []).append((a2, anime, p_base))
     actor_total_coactors.setdefault(a1, set()).add(a2)
     actor_total_coactors.setdefault(a2, set()).add(a1)
+
+actor_coactors_list_map: Dict[str, List[str]] = {
+    a: list(co_set) for a, co_set in actor_total_coactors.items()
+}
 
 del unique_occurrences_full
 del coactor_count_map
@@ -380,20 +386,26 @@ def get_user_status(u: dict) -> str:
 async def check_can_user_access_room(
     client_id: str, room: "GameRoom", is_gm: bool = False, user_friends: Optional[Set[str]] = None
 ) -> tuple[bool, str]:
-    """フレンド限定部屋、および他プレイヤーの再現AIを含む部屋の入室・閲覧可否を判定する"""
     if is_gm or client_id == room.host_id:
         return True, ""
+
+    # 公式大会ルームで参加者選抜リストが指定されている場合
+    if room.is_tournament and room.allowed_tourney_ids:
+        if client_id not in room.allowed_tourney_ids:
+            return False, "🏆 この公式大会ルームは選抜された参加者のみ入室できます。"
 
     if user_friends is None:
         u_rec = await db.get_or_create_user(client_id)
         user_friends = set(u_rec.get("friends", []))
 
-    # フレンド限定ルームの場合、ホストとフレンドでなければ不可
-    if room.friends_only and room.host_id not in user_friends:
-        return False, "🔒 このルームはホストのフレンド限定です。"
+    # フレンド限定ルームの場合、ホストとフレンドでなければ不可（双方向確認）
+    if room.friends_only:
+        host_rec = await db.get_or_create_user(room.host_id)
+        host_friends = set(host_rec.get("friends", []))
+        if room.host_id not in user_friends or client_id not in host_friends:
+            return False, "🔒 このルームはホストのフレンド限定です。"
 
     # 部屋内で他プレイヤーの再現AIが使われている場合、その本人とフレンドでなければ不可
-    # （例：A↔Bフレンド、B↔Cフレンド、A↔C非フレンドのとき、AのAIがいる部屋にCは入れない）
     for ai in room.ai_configs:
         gid = str(ai.get("ghostTargetId") or "").strip()
         if not gid or gid == client_id or gid == room.host_id:
@@ -410,6 +422,8 @@ def get_room_list_data(viewer_id: str = "", is_gm: bool = False, viewer_friends:
     res = []
     for rid, room in rooms.items():
         if viewer_id and not is_gm and viewer_id != room.host_id:
+            if room.is_tournament and room.allowed_tourney_ids and viewer_id not in room.allowed_tourney_ids:
+                continue
             f_set = viewer_friends if viewer_friends is not None else set()
             if room.friends_only and room.host_id not in f_set:
                 continue
@@ -437,7 +451,6 @@ def get_room_list_data(viewer_id: str = "", is_gm: bool = False, viewer_friends:
         res.append({
             "roomId": rid,
             "roomName": room.room_name,
-            "roomDesc": room.room_desc,
             "hostId": room.host_id,
             "hostName": host_name,
             "phase": room.phase,
@@ -448,6 +461,7 @@ def get_room_list_data(viewer_id: str = "", is_gm: bool = False, viewer_friends:
             "friendsOnly": bool(room.friends_only),
             "ghostTargetIds": ghost_target_ids,
             "isTournament": bool(room.is_tournament),
+            "allowedTourneyIds": list(room.allowed_tourney_ids),
             "actorCount": selected_count,
             "customActorCount": custom_count,
             "matchCount": room.match_count,
@@ -519,20 +533,24 @@ async def broadcast_featured_decks():
                 pass
 
 
-async def broadcast_user_login_toast(login_client_id: str, name: str, avatar: str):
+async def notify_friends_user_login(login_client_id: str, name: str, avatar: str, friend_ids: List[str]):
+    """フレンドがログインしたときのみ、そのフレンドへ通知を飛ばす"""
+    if not friend_ids:
+        return
     payload = json.dumps(
         {
-            "type": "USER_LOGIN_NOTIFY",
+            "type": "FRIEND_LOGIN_NOTIFY",
             "clientId": login_client_id,
             "name": name,
             "avatar": avatar,
         },
         ensure_ascii=False,
     )
-    for cid, u in list(connected_users.items()):
-        if cid == login_client_id:
+    for fid in friend_ids:
+        if fid == login_client_id:
             continue
-        ws = u.get("ws")
+        u = connected_users.get(fid)
+        ws = u.get("ws") if u else None
         if ws:
             try:
                 await ws.send_text(payload)
@@ -552,10 +570,11 @@ async def build_friends_detail_list(user_rec: Dict[str, Any]) -> Dict[str, Any]:
             f_rec = await db.get_or_create_user(fid)
             is_online = bool(online_u and online_u.get("ws") is not None)
             last_login = f_rec.get("last_login_at") or f_rec.get("first_login_at") or ""
+            avatar_val = (online_u.get("avatar") if online_u and online_u.get("avatar") else None) or f_rec.get("avatar", "")
             out.append({
                 "clientId": fid,
                 "name": (online_u.get("name") if online_u else None) or f_rec.get("name", ""),
-                "avatar": online_u.get("avatar", "") if online_u else "",
+                "avatar": avatar_val,
                 "equippedTitle": f_rec.get("equipped_title", ""),
                 "equippedColor": f_rec.get("equipped_color", "gold"),
                 "isOnline": is_online,
@@ -602,15 +621,17 @@ def build_public_profile_payload(user_rec: Dict[str, Any], viewer_id: str = "", 
     show_animes = can_view_private or raw_show_animes
     show_actors = can_view_private or raw_show_actors
 
+    # ログインしていない（オフラインの）人のプロフィールを開いたときもDB保存済みのavatarを返す
+    resolved_avatar = online_u.get("avatar") or user_rec.get("avatar", "")
+
     return {
         "clientId": cid,
         "name": online_u.get("name") or user_rec.get("name", ""),
-        "avatar": online_u.get("avatar", ""),
+        "avatar": resolved_avatar,
         "bio": user_rec.get("bio", ""),
         "equippedTitle": user_rec.get("equipped_title", ""),
         "equippedColor": user_rec.get("equipped_color", "gold"),
         "equippedTitles": user_rec.get("equipped_titles", []),
-        # 所持称号一覧は本人またはGMのみ閲覧可能
         "titles": user_rec.get("titles", []) if can_view_private else [],
         "titleCatalog": db.build_title_progress_catalog(user_rec) if is_self else None,
         "privacy": priv,
@@ -664,15 +685,18 @@ def get_server_metrics() -> dict:
 
 
 class GameRoom:
-    def __init__(self, room_id: str, host_id: str, room_name: str, room_desc: str, settings: dict):
+    def __init__(self, room_id: str, host_id: str, room_name: str, settings: dict):
         self.room_id = room_id
         self.host_id = host_id
         self.room_name = room_name
-        self.room_desc = room_desc
         self.settings = settings
         self.friends_only: bool = bool(settings.get("friendsOnly", False))
         self.is_tournament: bool = bool(settings.get("isTournament", False))
-        # 審判は明示的ON時のみ（大会作成時またはボタン押下時）
+        raw_allowed = settings.get("allowedTourneyIds") or []
+        self.allowed_tourney_ids: Set[str] = {str(x).strip() for x in raw_allowed if str(x).strip()}
+        if self.is_tournament and self.allowed_tourney_ids:
+            self.allowed_tourney_ids.add(host_id)
+
         self.referee_ids: Set[str] = set()
         if self.is_tournament:
             self.referee_ids.add(host_id)
@@ -712,6 +736,7 @@ class GameRoom:
         self.turn_history: List[dict] = []
         self.match_telemetry: Dict[str, dict] = {}
         self.spectator_ids_in_match: Set[str] = set()
+        self.ghost_substituted_ids: Set[str] = set()  # 2分間切断でゴーストAI代打ちが発動したプレイヤーID（経験値対象外）
 
     def _sync_custom_actors_from_settings(self, settings: dict):
         raw_custom = settings.get("customActors") or []
@@ -723,11 +748,105 @@ class GameRoom:
                 seen_c.add(name_c)
                 self.custom_actors.append(name_c)
 
+    def _build_ghost_ai_data_for_pid(self, pid: int, ghost_rec: dict):
+        """指定プレイヤーの履歴からゴーストAI用知識マップを構築（5回以上宣言したアニメのみ参照）"""
+        g_stats = ghost_rec.get("stats", {})
+        anime_counts: Dict[str, int] = g_stats.get("anime_counts", {})
+        actor_counts: Dict[str, int] = g_stats.get("actor_counts", {})
+        opp = g_stats.get("keep_one_opportunities", 0)
+        cnt = g_stats.get("keep_one_count", 0)
+        keep_one_rate = (cnt / opp) if opp > 0 else 0.5
+        g_info = db.compute_ghost_level_info(g_stats)
+        g_lv = g_info["level"]
+
+        self.ai_ghost_profiles[pid] = {
+            "anime_counts": anime_counts,
+            "actor_counts": actor_counts,
+            "keep_one_rate": keep_one_rate,
+            "level": g_lv,
+        }
+
+        # 元プレイヤーに5回以上宣言されたアニメのみを参照対象とする
+        allowed_animes: Set[str] = {a for a, c in anime_counts.items() if int(c) >= 5}
+        known_map_set: Dict[tuple, Set[str]] = {}
+        va_set = self.voice_actors_set
+        rand = random.random
+
+        if allowed_animes:
+            for a1 in self.voice_actors:
+                entries = actor_coappear_base.get(a1)
+                if not entries:
+                    continue
+                for a2, anime, p_base in entries:
+                    if a2 not in va_set or anime not in allowed_animes:
+                        continue
+                    used_cnt = int(anime_counts.get(anime, 0))
+                    recall_prob = min(
+                        100.0,
+                        55.0 + (g_lv * 2.5) + (used_cnt * 4.0) + (p_base * 10.0),
+                    )
+                    if rand() * 100.0 < recall_prob:
+                        known_map_set.setdefault((a1, a2), set()).add(anime)
+
+        self.ai_known_sets[pid] = {k: sorted(list(v)) for k, v in known_map_set.items()}
+        co_counter: Dict[str, int] = {va: 0 for va in self.voice_actors}
+        for x1, x2 in known_map_set.keys():
+            co_counter[x1] += 1
+            co_counter[x2] += 1
+        self.ai_co_counts[pid] = co_counter
+
+    async def activate_ghost_substitute(self, client_id: str) -> bool:
+        """2分間切断された人間プレイヤーをゴーストAI代打ちに切り替える"""
+        if self.phase != "PLAYING":
+            return False
+        target_pid = next(
+            (i for i, p in enumerate(self.players) if p["id"] == client_id and not p.get("leftRoom") and not p["finished"]),
+            -1,
+        )
+        if target_pid < 0:
+            return False
+        p = self.players[target_pid]
+        if p.get("isGhostSub"):
+            return False
+
+        user_rec = await db.get_or_create_user(client_id)
+        self._build_ghost_ai_data_for_pid(target_pid, user_rec)
+        self.ghost_substituted_ids.add(client_id)
+
+        orig_name = p.get("origName") or p["name"]
+        p["origName"] = orig_name
+        p["name"] = f"👻 {orig_name}(代打ちAI)"
+        p["isAI"] = True
+        p["isGhostSub"] = True
+        p["ghostTargetId"] = client_id
+        p["aiPct"] = 90.0
+
+        self.add_log(f"👻 {orig_name} が2分間応答なしのため、ゴーストAIが代打ちを引き継ぎました（※本人の戦績・経験値は加算されません）")
+        self.add_chat("system", "システム", "", f"👻 {orig_name} さんの代打ちとしてゴーストAIが参戦しました", is_system=True)
+        await self.broadcast()
+        if self.current_pid == target_pid:
+            asyncio.create_task(run_ai_turns_if_needed(self))
+        return True
+
+    def restore_human_from_ghost_substitute(self, client_id: str, new_name: str = ""):
+        """代打ち中に本人が再接続した場合、操作権を本人に戻す"""
+        for pid, p in enumerate(self.players):
+            if p["id"] == client_id and p.get("isGhostSub"):
+                orig_name = new_name or p.get("origName") or p["name"]
+                p["name"] = orig_name
+                p["isAI"] = False
+                p["isGhostSub"] = False
+                p["ghostTargetId"] = ""
+                self.ai_known_sets.pop(pid, None)
+                self.ai_ghost_profiles.pop(pid, None)
+                self.add_log(f"🔄 {orig_name} が復帰し、ゴーストAI代打ちから操作を引き継ぎました。")
+                break
+
     def update_settings(self, new_settings: dict) -> bool:
-        """設定に実際の差分があるときのみ True を返す"""
         old_snap = {
             "endlessMode": bool(self.settings.get("endlessMode", False)),
             "declareMode": bool(self.settings.get("declareMode", False)),
+            "friendsOnly": bool(self.friends_only),
             "startHandSize": int(self.settings.get("startHandSize", 5)),
             "extraCard": int(self.settings.get("extraCard", 3)),
             "selectedActors": list(self.settings.get("selectedActors") or []),
@@ -743,6 +862,9 @@ class GameRoom:
             merged["endlessMode"] = bool(new_settings["endlessMode"])
         if "declareMode" in new_settings:
             merged["declareMode"] = bool(new_settings["declareMode"])
+        if "friendsOnly" in new_settings:
+            self.friends_only = bool(new_settings["friendsOnly"])
+            merged["friendsOnly"] = self.friends_only
         if "startHandSize" in new_settings:
             merged["startHandSize"] = max(1, min(int(new_settings.get("startHandSize", 5)), 20))
         if "extraCard" in new_settings:
@@ -761,6 +883,7 @@ class GameRoom:
         new_snap = {
             "endlessMode": bool(self.settings.get("endlessMode", False)),
             "declareMode": bool(self.settings.get("declareMode", False)),
+            "friendsOnly": bool(self.friends_only),
             "startHandSize": int(self.settings.get("startHandSize", 5)),
             "extraCard": int(self.settings.get("extraCard", 3)),
             "selectedActors": list(self.settings.get("selectedActors") or []),
@@ -811,6 +934,8 @@ class GameRoom:
     def _track_human_play(self, client_id: str, hand_card: str, field_card: str, anime: str):
         if not client_id or client_id.startswith("ai_"):
             return
+        if client_id in self.ghost_substituted_ids:
+            return
         if len(self.voice_actors) < 200:
             return
         mult = 2 if double_points_mode else 1
@@ -832,6 +957,8 @@ class GameRoom:
 
     def _track_human_pass(self, client_id: str, hand_len: int, kept_one: bool):
         if not client_id or client_id.startswith("ai_"):
+            return
+        if client_id in self.ghost_substituted_ids:
             return
         t = self.match_telemetry.setdefault(client_id, {
             "turns": 0,
@@ -1030,6 +1157,7 @@ class GameRoom:
         self.match_telemetry = {}
         self.eliminated_order = []
         self.spectator_ids_in_match = set()
+        self.ghost_substituted_ids = set()
 
         selected_list = self.settings.get("selectedActors")
         valid_set = set(all_actors) | set(self.custom_actors)
@@ -1084,10 +1212,12 @@ class GameRoom:
             self.players.append({
                 "id": h["id"],
                 "name": h["name"],
+                "origName": h["name"],
                 "avatar": h.get("avatar", ""),
                 "equippedTitle": h.get("equippedTitle", ""),
                 "equippedColor": h.get("equippedColor", "gold"),
                 "isAI": False,
+                "isGhostSub": False,
                 "aiPct": 100.0,
                 "ghostTargetId": "",
                 "ghostLevel": 0,
@@ -1106,7 +1236,9 @@ class GameRoom:
 
         for idx, ai in enumerate(self.ai_configs):
             gid = str(ai.get("ghostTargetId") or "").strip()
-            g_avatar = connected_users.get(gid, {}).get("avatar", "") if gid else ""
+            g_avatar = ""
+            if gid:
+                g_avatar = connected_users.get(gid, {}).get("avatar") or ghost_records.get(gid, {}).get("avatar", "")
             g_lv = 1
             base_name = ai.get("name", f"AI-{idx+1}")
             if gid and gid in ghost_records:
@@ -1118,10 +1250,12 @@ class GameRoom:
             self.players.append({
                 "id": f"ai_{idx+1}",
                 "name": base_name,
+                "origName": base_name,
                 "avatar": g_avatar,
                 "equippedTitle": g_title,
                 "equippedColor": "blue",
                 "isAI": True,
+                "isGhostSub": False,
                 "aiPct": max(0.0, min(float(ai.get("pct", 80)), 100.0)),
                 "ghostTargetId": gid,
                 "ghostLevel": g_lv,
@@ -1150,47 +1284,7 @@ class GameRoom:
             pct = p["aiPct"]
 
             if gid and gid in ghost_records:
-                g_stats = ghost_records[gid].get("stats", {})
-                anime_counts: Dict[str, int] = g_stats.get("anime_counts", {})
-                actor_counts: Dict[str, int] = g_stats.get("actor_counts", {})
-                opp = g_stats.get("keep_one_opportunities", 0)
-                cnt = g_stats.get("keep_one_count", 0)
-                keep_one_rate = (cnt / opp) if opp > 0 else 0.5
-                g_info = db.compute_ghost_level_info(g_stats)
-                g_lv = g_info["level"]
-
-                self.ai_ghost_profiles[pid] = {
-                    "anime_counts": anime_counts,
-                    "actor_counts": actor_counts,
-                    "keep_one_rate": keep_one_rate,
-                    "level": g_lv,
-                }
-
-                allowed_animes: Set[str] = {a for a, c in anime_counts.items() if int(c) > 0}
-                known_map_set: Dict[tuple, Set[str]] = {}
-
-                if allowed_animes:
-                    for a1 in self.voice_actors:
-                        entries = actor_coappear_base.get(a1)
-                        if not entries:
-                            continue
-                        for a2, anime, p_base in entries:
-                            if a2 not in va_set or anime not in allowed_animes:
-                                continue
-                            used_cnt = int(anime_counts.get(anime, 0))
-                            recall_prob = min(
-                                100.0,
-                                55.0 + (g_lv * 2.5) + (used_cnt * 6.0) + (p_base * 10.0),
-                            )
-                            if rand() * 100.0 < recall_prob:
-                                known_map_set.setdefault((a1, a2), set()).add(anime)
-
-                self.ai_known_sets[pid] = {k: sorted(list(v)) for k, v in known_map_set.items()}
-                co_counter: Dict[str, int] = {va: 0 for va in self.voice_actors}
-                for x1, x2 in known_map_set.keys():
-                    co_counter[x1] += 1
-                    co_counter[x2] += 1
-                self.ai_co_counts[pid] = co_counter
+                self._build_ghost_ai_data_for_pid(pid, ghost_records[gid])
                 continue
 
             if pct >= 100.0:
@@ -1202,7 +1296,7 @@ class GameRoom:
                 self.ai_co_counts[pid] = full_co_counter
                 continue
 
-            known_map_set = {}
+            known_map_set: Dict[tuple, Set[str]] = {}
             for a1 in self.voice_actors:
                 entries = actor_coappear_base.get(a1)
                 if not entries:
@@ -1267,6 +1361,7 @@ class GameRoom:
                 "equippedTitle": p.get("equippedTitle", ""),
                 "equippedColor": p.get("equippedColor", "gold"),
                 "isAI": p["isAI"],
+                "isGhostSub": bool(p.get("isGhostSub", False)),
                 "aiPct": p["aiPct"],
                 "ghostTargetId": p.get("ghostTargetId", ""),
                 "handCount": len(p["hand"]),
@@ -1285,12 +1380,12 @@ class GameRoom:
             "type": "STATE",
             "roomId": self.room_id,
             "roomName": self.room_name,
-            "roomDesc": self.room_desc,
             "hostId": self.host_id,
             "phase": self.phase,
             "matchCount": self.match_count,
             "canSeeAllHands": can_see_all_hands,
             "isTournament": self.is_tournament,
+            "allowedTourneyIds": list(self.allowed_tourney_ids),
             "refereeIds": list(self.referee_ids),
             "eventInfo": self.event_info,
             "turnRemainingSec": rem_seconds,
@@ -1344,7 +1439,11 @@ class GameRoom:
 
     async def _persist_match_results(self):
         try:
-            human_players = [p for p in self.players if not p["isAI"]]
+            # ゴーストAI代打ちが発動していない人間プレイヤーのみを実績・経験値対象とする
+            human_players = [
+                p for p in self.players
+                if (not p["isAI"] or p.get("isGhostSub")) and p["id"] not in self.ghost_substituted_ids
+            ]
             is_pvp = len(human_players) >= 2
             mult = 2 if double_points_mode else 1
 
@@ -1356,12 +1455,12 @@ class GameRoom:
                         boss_rank = p.get("rank") or 999
                         break
 
-            participant_ids = {p["id"] for p in human_players}
+            participant_ids = {p["id"] for p in self.players if not p["id"].startswith("ai_")}
             spectator_candidates = set(self.spectator_ids_in_match) | {
                 h["id"] for h in self.lobby_humans if h["id"] not in participant_ids
             }
             for spec_cid in spectator_candidates:
-                if spec_cid and not spec_cid.startswith("ai_"):
+                if spec_cid and not spec_cid.startswith("ai_") and spec_cid not in self.ghost_substituted_ids:
                     s_rec = await db.get_or_create_user(spec_cid)
                     s_st = s_rec["stats"]
                     s_st["spectate_count"] = s_st.get("spectate_count", 0) + mult
@@ -1373,7 +1472,7 @@ class GameRoom:
                 rank = p.get("rank") or len(self.players)
                 is_win = (rank == 1 and not p.get("leftRoom"))
 
-                user_rec = await db.get_or_create_user(cid, p["name"])
+                user_rec = await db.get_or_create_user(cid, p.get("origName") or p["name"])
                 st = user_rec["stats"]
 
                 if is_pvp:
@@ -1428,6 +1527,8 @@ class GameRoom:
                 p["equippedTitle"] = user_rec.get("equipped_title", "")
                 p["equippedColor"] = user_rec.get("equipped_color", "gold")
 
+            if self.ghost_substituted_ids:
+                self.add_log("※ ゴーストAI代打ちが発動したプレイヤーの戦績・経験値は加算されません。")
             if not is_pvp and human_players:
                 self.add_log("※ AIのみとの対戦のため、対人対戦回数・優勝回数はカウントされません。")
             if len(self.voice_actors) < 200:
@@ -1510,6 +1611,7 @@ class GameRoom:
                 return
 
         active = [x for x in self.players if not x["finished"]]
+        # 代打ちAIではない人間が0人になったら試合終了
         humans_active = [x for x in active if not x["isAI"]]
         if (n == 1 and len(active) == 0) or (n > 1 and (len(active) <= 1 or len(humans_active) == 0)):
             self.finish_game_and_assign_ranks("=== ゲーム終了 ===")
@@ -1589,7 +1691,8 @@ class GameRoom:
                 chosen_anime = valid[0]
                 anime_bonus = 0.0
                 if fav_animes:
-                    strict_valid = [a for a in valid if int(fav_animes.get(a, 0)) > 0]
+                    # 5回以上宣言されたアニメのみを参照
+                    strict_valid = [a for a in valid if int(fav_animes.get(a, 0)) >= 5]
                     if not strict_valid:
                         continue
                     chosen_anime = max(strict_valid, key=lambda a: fav_animes.get(a, 0))
@@ -1605,8 +1708,8 @@ class GameRoom:
             target = self.field[f_idx]
             r1 = get_first_character(anime, h) or "？"
             r2 = get_first_character(anime, target) or "？"
-            is_signature = bool(fav_animes and fav_animes.get(anime, 0) >= 2)
-            sig_tag = " ✨(得意作!)" if is_signature else ""
+            is_signature = bool(fav_animes and fav_animes.get(anime, 0) >= 8)
+            sig_tag = " ✨(十八番!)" if is_signature else ""
             act_msg = f"{p['name']}: {h}（{r1}）を {target}（{r2}）に重ね『{anime}』を宣言{sig_tag}"
             self.add_log(act_msg)
             self.set_last_snapshot_action(act_msg)
@@ -1708,7 +1811,9 @@ async def remove_user_from_room(client_id: str, room: GameRoom, kicked_by_gm: bo
         if p["id"] == client_id and not p.get("leftRoom"):
             p["leftRoom"] = True
             p["finished"] = True
-            room.add_log(f"🚪 {p['name']} がルームを退出しました（最下位扱い）。")
+            p["isAI"] = False
+            p["isGhostSub"] = False
+            room.add_log(f"🚪 {p.get('origName') or p['name']} がルームを退出しました（最下位扱い）。")
 
     leavers = [x for x in room.players if x.get("leftRoom")]
     if leavers:
@@ -1754,7 +1859,8 @@ async def remove_user_from_room(client_id: str, room: GameRoom, kicked_by_gm: bo
         await room.broadcast()
 
 
-async def schedule_auto_leave_on_disconnect(client_id: str, room_id: str):
+async def schedule_ghost_sub_on_disconnect(client_id: str, room_id: str):
+    """2分間切断された場合、ロビー待機中なら退室、対戦中ならゴーストAI代打ちへ移行"""
     try:
         await asyncio.sleep(DISCONNECT_GRACE_SECONDS)
         disconnect_timers.pop(client_id, None)
@@ -1767,7 +1873,12 @@ async def schedule_auto_leave_on_disconnect(client_id: str, room_id: str):
             return
 
         if client_id not in room.connections:
-            await remove_user_from_room(client_id, room)
+            if room.phase == "PLAYING":
+                switched = await room.activate_ghost_substitute(client_id)
+                if not switched:
+                    await remove_user_from_room(client_id, room)
+            else:
+                await remove_user_from_room(client_id, room)
     except asyncio.CancelledError:
         pass
 
@@ -1784,6 +1895,7 @@ async def get_meta():
         "actors": all_actors,
         "actorAnimes": actor_animes_map,
         "allAnimes": all_animes,
+        "actorCoactors": actor_coactors_list_map,
     }
 
 
@@ -1831,13 +1943,19 @@ async def websocket_endpoint(ws: WebSocket):
                         await ws.send_text(
                             json.dumps(
                                 {
-                                    "type": "ERROR",
-                                    "message": "🚫 このアカウントは管理者によりアクセス制限されています。",
+                                    "type": "BANNED_LOCKOUT",
+                                    "message": "🚫 このアカウントは管理者によりアクセス制限（BAN）されています。",
                                 },
                                 ensure_ascii=False,
                             )
                         )
                         continue
+
+                    if avatar and avatar != user_rec.get("avatar"):
+                        user_rec["avatar"] = avatar
+                        await db.save_user(user_rec)
+                    elif not avatar and user_rec.get("avatar"):
+                        avatar = user_rec["avatar"]
 
                     existing = connected_users.get(client_id)
                     room_id = existing.get("room_id") if existing else None
@@ -1862,7 +1980,7 @@ async def websocket_endpoint(ws: WebSocket):
                     }
 
                     prune_expired_global_chat()
-                    friends_data = await db.build_friends_detail_list(user_rec) if hasattr(db, "build_friends_detail_list") else await build_friends_detail_list(user_rec)
+                    friends_data = await build_friends_detail_list(user_rec)
                     await ws.send_text(
                         json.dumps(
                             {
@@ -1908,6 +2026,7 @@ async def websocket_endpoint(ws: WebSocket):
                         r = rooms[room_id]
                         r.connections[client_id] = ws
                         current_room = r
+                        r.restore_human_from_ghost_substitute(client_id, name)
                         for h in r.lobby_humans:
                             if h["id"] == client_id:
                                 h["name"] = name
@@ -1917,7 +2036,7 @@ async def websocket_endpoint(ws: WebSocket):
                         await r.broadcast()
                     await broadcast_online_users()
                     if is_first_login:
-                        await broadcast_user_login_toast(client_id, name, avatar)
+                        await notify_friends_user_login(client_id, name, avatar, my_friends_list)
                     continue
 
                 if action == "UPDATE_PROFILE":
@@ -1927,8 +2046,9 @@ async def websocket_endpoint(ws: WebSocket):
                     avatar = data.get("avatar", "")[:35000]
                     user_rec = await db.get_or_create_user(client_id, name)
 
+                    user_rec["avatar"] = avatar
                     if "bio" in data:
-                        user_rec["bio"] = str(data.get("bio", "")).strip()[:80]
+                        user_rec["bio"] = str(data.get("bio", "")).strip()[:120]
                     if "privacy" in data and isinstance(data["privacy"], dict):
                         user_rec["privacy"] = {
                             "show_stats": bool(data["privacy"].get("show_stats", True)),
@@ -1976,6 +2096,7 @@ async def websocket_endpoint(ws: WebSocket):
                         for p in current_room.players:
                             if p["id"] == client_id:
                                 p["name"] = name
+                                p["origName"] = name
                                 p["avatar"] = avatar
                                 p["equippedTitle"] = user_rec["equipped_title"]
                                 p["equippedColor"] = user_rec.get("equipped_color", "gold")
@@ -2088,6 +2209,16 @@ async def websocket_endpoint(ws: WebSocket):
                                 "type": "USER_PROFILE_MODAL",
                                 "profile": build_public_profile_payload(target_rec, client_id, is_gm_session),
                             },
+                            ensure_ascii=False,
+                        )
+                    )
+                    continue
+
+                if action == "GET_CANDIDATE_USERS" and is_gm_session:
+                    users_list = await db.list_all_users_summary()
+                    await ws.send_text(
+                        json.dumps(
+                            {"type": "CANDIDATE_USERS_LIST", "users": users_list},
                             ensure_ascii=False,
                         )
                     )
@@ -2340,15 +2471,20 @@ async def websocket_endpoint(ws: WebSocket):
                                 connected_users[target_uid]["is_muted"] = t_rec["is_muted"]
                         elif p_type == "ban":
                             t_rec["is_banned"] = not bool(t_rec.get("is_banned", False))
+                            await db.save_user(t_rec)
                             if target_uid in connected_users:
                                 connected_users[target_uid]["is_banned"] = t_rec["is_banned"]
-                                if t_rec["is_banned"] and connected_users[target_uid].get("ws"):
-                                    try:
-                                        await connected_users[target_uid]["ws"].send_text(
-                                            json.dumps({"type": "ERROR", "message": "🚫 管理者によりアクセスが制限されました。"}, ensure_ascii=False)
-                                        )
-                                    except Exception:
-                                        pass
+                                if t_rec["is_banned"]:
+                                    # BAN対象が部屋にいたら強制退室させる
+                                    if connected_users[target_uid].get("room_id") in rooms:
+                                        await remove_user_from_room(target_uid, rooms[connected_users[target_uid]["room_id"]], kicked_by_gm=True)
+                                    if connected_users[target_uid].get("ws"):
+                                        try:
+                                            await connected_users[target_uid]["ws"].send_text(
+                                                json.dumps({"type": "BANNED_LOCKOUT", "message": "🚫 管理者によりアクセスが制限（BAN）されました。"}, ensure_ascii=False)
+                                            )
+                                        except Exception:
+                                            pass
                         await db.save_user(t_rec)
                     continue
 
@@ -2475,7 +2611,11 @@ async def websocket_endpoint(ws: WebSocket):
                     continue
 
                 if action == "SEND_CHAT":
-                    if connected_users.get(client_id, {}).get("is_muted") and not is_gm_session:
+                    chk_u = await db.get_or_create_user(client_id)
+                    if chk_u.get("is_banned") and not is_gm_session:
+                        await ws.send_text(json.dumps({"type": "BANNED_LOCKOUT", "message": "🚫 アカウントが制限されています。"}, ensure_ascii=False))
+                        continue
+                    if (chk_u.get("is_muted") or connected_users.get(client_id, {}).get("is_muted")) and not is_gm_session:
                         await ws.send_text(
                             json.dumps({"type": "ERROR", "message": "🔇 現在チャット発言が制限されています。"}, ensure_ascii=False)
                         )
@@ -2544,6 +2684,13 @@ async def websocket_endpoint(ws: WebSocket):
                     continue
 
                 if action == "CREATE_ROOM":
+                    if not client_id:
+                        client_id = str(data.get("clientId", "")).strip()
+                    user_rec = await db.get_or_create_user(client_id)
+                    if user_rec.get("is_banned") and not is_gm_session:
+                        await ws.send_text(json.dumps({"type": "BANNED_LOCKOUT", "message": "🚫 アカウントが制限されています。"}, ensure_ascii=False))
+                        continue
+
                     if maintenance_mode and not is_gm_session:
                         await ws.send_text(
                             json.dumps(
@@ -2553,12 +2700,10 @@ async def websocket_endpoint(ws: WebSocket):
                         )
                         continue
 
-                    if not client_id:
-                        client_id = str(data.get("clientId", "")).strip()
                     cancel_disconnect_timer(client_id)
 
-                    name = data.get("playerName", "").strip() or f"プレイヤー_{client_id[-4:]}"
-                    avatar = data.get("avatar", "")[:35000]
+                    name = data.get("playerName", "").strip() or user_rec.get("name") or f"プレイヤー_{client_id[-4:]}"
+                    avatar = (data.get("avatar", "") or user_rec.get("avatar", ""))[:35000]
 
                     existing_hosted = next((r for r in rooms.values() if r.host_id == client_id), None)
                     if existing_hosted:
@@ -2577,12 +2722,12 @@ async def websocket_endpoint(ws: WebSocket):
                         await remove_user_from_room(client_id, current_room)
                         current_room = None
 
-                    user_rec = await db.get_or_create_user(client_id, name)
                     my_friends_set = set(user_rec.get("friends", []))
 
                     settings = data.get("settings") or {}
                     if settings.get("isTournament") and not is_gm_session:
                         settings["isTournament"] = False
+                        settings["allowedTourneyIds"] = []
 
                     raw_ai_list = (settings.get("aiList") or [])[:10]
                     active_events = await db.get_active_ghost_events()
@@ -2590,7 +2735,6 @@ async def websocket_endpoint(ws: WebSocket):
                     sanitized_ai = []
                     for idx_a, ai_cfg in enumerate(raw_ai_list):
                         gid = str(ai_cfg.get("ghostTargetId") or "").strip()
-                        # 自分自身・フレンド・開催中イベント対象・GM以外は再現AI指定を無効化
                         if (
                             gid
                             and gid != client_id
@@ -2607,13 +2751,12 @@ async def websocket_endpoint(ws: WebSocket):
                     settings["aiList"] = sanitized_ai
 
                     room_name = str(settings.get("roomName", "")).strip()[:40] or f"{name}の部屋"
-                    room_desc = str(settings.get("roomDesc", "")).strip()[:100]
 
                     eq_title = user_rec.get("equipped_title", "")
                     eq_color = user_rec.get("equipped_color", "gold")
 
                     rid = gen_room_id()
-                    room = GameRoom(rid, client_id, room_name, room_desc, settings)
+                    room = GameRoom(rid, client_id, room_name, settings)
                     room.connections[client_id] = ws
                     room.lobby_humans.append({
                         "id": client_id,
@@ -2644,11 +2787,16 @@ async def websocket_endpoint(ws: WebSocket):
                 elif action == "JOIN_ROOM":
                     if not client_id:
                         client_id = str(data.get("clientId", "")).strip()
+                    user_rec = await db.get_or_create_user(client_id)
+                    if user_rec.get("is_banned") and not is_gm_session:
+                        await ws.send_text(json.dumps({"type": "BANNED_LOCKOUT", "message": "🚫 アカウントが制限されています。"}, ensure_ascii=False))
+                        continue
+
                     cancel_disconnect_timer(client_id)
 
                     rid = data.get("roomId", "").strip()
-                    name = data.get("playerName", "").strip() or f"プレイヤー_{client_id[-4:]}"
-                    avatar = data.get("avatar", "")[:35000]
+                    name = data.get("playerName", "").strip() or user_rec.get("name") or f"プレイヤー_{client_id[-4:]}"
+                    avatar = (data.get("avatar", "") or user_rec.get("avatar", ""))[:35000]
                     room = rooms.get(rid)
                     if not room:
                         await ws.send_text(json.dumps({"type": "ERROR", "message": "選択したルームはすでに解散されました。"}, ensure_ascii=False))
@@ -2656,7 +2804,6 @@ async def websocket_endpoint(ws: WebSocket):
                         await ws.send_text(json.dumps({"type": "ROOM_LIST", "rooms": get_room_list_data(client_id, is_gm_session, u_f)}, ensure_ascii=False))
                         continue
 
-                    user_rec = await db.get_or_create_user(client_id, name)
                     my_friends_set = set(user_rec.get("friends", []))
 
                     can_enter, deny_reason = await check_can_user_access_room(
@@ -2680,6 +2827,8 @@ async def websocket_endpoint(ws: WebSocket):
                     eq_color = user_rec.get("equipped_color", "gold")
 
                     room.connections[client_id] = ws
+                    room.restore_human_from_ghost_substitute(client_id, name)
+
                     already_in_lobby = any(h["id"] == client_id for h in room.lobby_humans)
                     if not already_in_lobby:
                         room.lobby_humans.append({
@@ -2736,6 +2885,11 @@ async def websocket_endpoint(ws: WebSocket):
                     incoming_id = str(data.get("clientId", "")).strip()
                     if incoming_id:
                         client_id = incoming_id
+                    user_rec = await db.get_or_create_user(client_id)
+                    if user_rec.get("is_banned") and not is_gm_session:
+                        await ws.send_text(json.dumps({"type": "BANNED_LOCKOUT", "message": "🚫 アカウントが制限されています。"}, ensure_ascii=False))
+                        continue
+
                     cancel_disconnect_timer(client_id)
 
                     rid = data.get("roomId", "")
@@ -2757,6 +2911,7 @@ async def websocket_endpoint(ws: WebSocket):
                             was_disconnected = client_id not in room.connections
                             room.connections[client_id] = ws
                             current_room = room
+                            room.restore_human_from_ghost_substitute(client_id, name)
                             if client_id in connected_users:
                                 connected_users[client_id]["room_id"] = rid
                             if was_disconnected and name:
@@ -2829,7 +2984,7 @@ async def websocket_endpoint(ws: WebSocket):
                 elif action == "PLAY_CARD" and current_room and current_room.phase == "PLAYING":
                     pid = current_room.current_pid
                     p = current_room.players[pid]
-                    if p["id"] != client_id:
+                    if p["id"] != client_id or p["isAI"]:
                         continue
                     hand_card = data["handCard"]
                     field_idx = int(data["fieldIdx"])
@@ -2898,7 +3053,7 @@ async def websocket_endpoint(ws: WebSocket):
                 elif action == "SKIP_TURN" and current_room and current_room.phase == "PLAYING":
                     pid = current_room.current_pid
                     p = current_room.players[pid]
-                    if p["id"] != client_id:
+                    if p["id"] != client_id or p["isAI"]:
                         continue
                     mode = data.get("mode", "EXCHANGE")
                     hand_len_before = len(p["hand"])
@@ -2932,18 +3087,27 @@ async def websocket_endpoint(ws: WebSocket):
             u_info = connected_users.get(client_id, {})
             disc_name = u_info.get("name", "")
             if disc_name:
-                current_room.add_chat(
-                    "system",
-                    "システム",
-                    "",
-                    f"📴 {disc_name} さんの接続が切れました（3分以内に再接続しない場合自動退室します）",
-                    is_system=True,
-                )
+                if current_room.phase == "PLAYING":
+                    current_room.add_chat(
+                        "system",
+                        "システム",
+                        "",
+                        f"📴 {disc_name} さんの接続が切れました（2分以内に復帰しない場合ゴーストAIが代打ちします）",
+                        is_system=True,
+                    )
+                else:
+                    current_room.add_chat(
+                        "system",
+                        "システム",
+                        "",
+                        f"📴 {disc_name} さんの接続が切れました（2分以内に再接続しない場合自動退室します）",
+                        is_system=True,
+                    )
                 await current_room.broadcast_chat_only()
 
             cancel_disconnect_timer(client_id)
             disconnect_timers[client_id] = asyncio.create_task(
-                schedule_auto_leave_on_disconnect(client_id, current_room.room_id)
+                schedule_ghost_sub_on_disconnect(client_id, current_room.room_id)
             )
 
         if client_id in connected_users and connected_users[client_id].get("ws") is ws:
