@@ -1,0 +1,9 @@
+{
+  "name": "声優カードONLINE",
+  "short_name": "声優カード",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "description": "声優の同話共演で対戦するオンラインカードゲーム"
+}
