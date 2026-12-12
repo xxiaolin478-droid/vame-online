@@ -11,7 +11,7 @@ self.addEventListener("push", (event) => {
     title: "声優カードONLINE",
     body: "新しい通知があります",
     url: "/",
-    tag: "va-push-notify"
+    tag: "va-push-" + Date.now()
   };
 
   if (event.data) {
@@ -27,19 +27,23 @@ self.addEventListener("push", (event) => {
 
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clientList) => {
-      const hasFocusedClient = clientList.some((c) => c.focused);
-      if (hasFocusedClient) {
+      const hasVisibleFocusedClient = clientList.some(
+        (c) => c.focused && c.visibilityState === "visible"
+      );
+      if (hasVisibleFocusedClient) {
         return;
       }
       const options = {
         body: payload.body,
-        tag: payload.tag || "va-push-notify",
+        icon: (payload.icon && !String(payload.icon).startsWith("data:")) ? payload.icon : "/icon.svg",
+        badge: "/icon.svg",
+        tag: payload.tag || ("va-push-" + Date.now()),
         renotify: true,
+        requireInteraction: true,
+        vibrate: [200, 100, 200],
+        timestamp: Date.now(),
         data: { url: payload.url || "/" }
       };
-      if (payload.icon && typeof payload.icon === "string" && !payload.icon.startsWith("data:")) {
-        options.icon = payload.icon;
-      }
       return self.registration.showNotification(payload.title || "声優カードONLINE", options);
     })
   );

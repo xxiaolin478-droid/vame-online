@@ -5,5 +5,13 @@
   "display": "standalone",
   "background_color": "#0f172a",
   "theme_color": "#0f172a",
-  "description": "声優の同話共演で対戦するオンラインカードゲーム"
+  "description": "声優の同話共演で対戦するオンラインカードゲーム",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
 }

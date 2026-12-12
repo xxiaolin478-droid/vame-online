@@ -8,6 +8,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="/icon.svg" />
   <title>声優カードONLINE</title>
   <style>
     :root {
@@ -1080,46 +1082,6 @@
       object-fit: cover;
     }
 
-    .yt-embed-card {
-      margin-top: 5px;
-      background: #0f172a;
-      color: #fff;
-      border-radius: 6px;
-      padding: 7px;
-      max-width: 100%;
-    }
-
-    .yt-thumb-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .yt-thumb-img {
-      width: 88px;
-      height: 50px;
-      object-fit: cover;
-      border-radius: 4px;
-      flex-shrink: 0;
-    }
-
-    .yt-iframe-wrap {
-      position: relative;
-      width: 100%;
-      padding-top: 56.25%;
-      margin-top: 6px;
-      border-radius: 5px;
-      overflow: hidden;
-    }
-
-    .yt-iframe-wrap iframe {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      border: none;
-    }
-
     .chat-input-wrapper {
       position: relative;
     }
@@ -1653,8 +1615,7 @@
         </div>
         <div class="tut-step">
           <strong>4. チャット・通話・引き継ぎ</strong>
-          ロビー全体チャットは24時間で自動削除されます。<code>@</code> でメンション、宛先選択で2人だけの内緒チャット、<code>@GM 内容</code>
-          でGMへの連絡が可能です。ルーム内では音声通話も利用できます。
+          ロビー全体チャットは24時間で自動削除されます。<code>@</code> でメンション、宛先選択で2人だけの内緒チャット、<code>@GM 内容</code> でGMへの連絡が可能です。ルーム内では音声通話も利用できます。
         </div>
         <button type="button" class="btn btn-primary btn-sm" onclick="closeTutorialModal()">閉じる</button>
       </div>
@@ -1737,7 +1698,8 @@
               <input type="file" accept="image/*" multiple class="hidden"
                 onchange="sendChatPhotos(event, 'homeChatTargetSelect')" />
             </label>
-            <textarea id="homeChatInput" rows="1" placeholder="メッセージを入力..." oninput="handleChatInput('homeChatInput')"
+            <textarea id="homeChatInput" rows="1" placeholder="メッセージを入力..."
+              oninput="handleChatInput('homeChatInput')"
               onkeydown="handleChatKeydown(event, 'homeChatInput', 'homeChatTargetSelect')"></textarea>
             <button type="button" class="btn btn-primary btn-sm" style="width:auto;"
               onclick="sendChat('homeChatInput', 'homeChatTargetSelect')">送信</button>
@@ -1763,8 +1725,8 @@
 
           <div class="form-row">
             <label>AI人数（0〜10人）</label>
-            <input type="number" id="aiCountInput" value="0" min="0" max="10" oninput="renderAiConfigs(false)"
-              onchange="renderAiConfigs(false)" />
+            <input type="number" id="aiCountInput" value="0" min="0" max="10"
+              oninput="renderAiConfigs(false)" onchange="renderAiConfigs(false)" />
           </div>
           <div id="aiConfigContainer"></div>
 
@@ -1840,8 +1802,7 @@
             <div class="sub-panel">
               <div class="sub-panel-title">デッキ共有コード</div>
               <div style="display:flex; gap:6px; margin-bottom:6px;">
-                <button type="button" class="btn btn-outline btn-xs"
-                  onclick="exportDeckShareCode(false)">現在の選択をコピー</button>
+                <button type="button" class="btn btn-outline btn-xs" onclick="exportDeckShareCode(false)">現在の選択をコピー</button>
               </div>
               <div class="inline-add-row">
                 <input type="text" id="importDeckCodeInput" placeholder="VADECK:... を貼り付け" />
@@ -1904,11 +1865,7 @@
         <div class="card-box">
           <h2>公開中の部屋（<span id="roomCountSpan">0</span>部屋）</h2>
           <p class="alert-msg" id="homeError" style="margin-bottom:6px;"></p>
-          <div id="roomListContainer">
-            <div
-              style="text-align:center;padding:22px 12px;color:var(--muted);background:#f8fafc;border:1px dashed var(--border);border-radius:6px;font-size:0.83rem;">
-              公開中の部屋を読み込み中...</div>
-          </div>
+          <div id="roomListContainer"><div style="text-align:center;padding:22px 12px;color:var(--muted);background:#f8fafc;border:1px dashed var(--border);border-radius:6px;font-size:0.83rem;">公開中の部屋を読み込み中...</div></div>
         </div>
       </div>
 
@@ -2008,10 +1965,8 @@
       <div id="gmInGameControlBox" class="gm-box hidden" style="margin-top:0; margin-bottom:9px;">
         <div style="font-weight:bold; font-size:0.81rem; color:#92400e; margin-bottom:5px;">GM盤面操作</div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-outline btn-xs"
-            onclick="gmRoomControl('FORCE_SKIP_TURN')">手番強制スキップ</button>
-          <button type="button" class="btn btn-outline btn-xs"
-            onclick="gmRoomControl('SHUFFLE_FIELD')">場の3枚をシャッフル</button>
+          <button type="button" class="btn btn-outline btn-xs" onclick="gmRoomControl('FORCE_SKIP_TURN')">手番強制スキップ</button>
+          <button type="button" class="btn btn-outline btn-xs" onclick="gmRoomControl('SHUFFLE_FIELD')">場の3枚をシャッフル</button>
           <button type="button" class="btn btn-outline btn-xs" onclick="gmPromptSetFieldCard()">場のカード指定変更</button>
         </div>
       </div>
@@ -2153,8 +2108,7 @@
             <div class="sub-panel">
               <div class="sub-panel-title">デッキ共有コード</div>
               <div style="display:flex; gap:6px; margin-bottom:6px;">
-                <button type="button" class="btn btn-outline btn-xs"
-                  onclick="exportDeckShareCode(true)">現在の選択をコピー</button>
+                <button type="button" class="btn btn-outline btn-xs" onclick="exportDeckShareCode(true)">現在の選択をコピー</button>
               </div>
               <div class="inline-add-row">
                 <input type="text" id="rmImportDeckCodeInput" placeholder="VADECK:... を貼り付け" />
@@ -2215,8 +2169,7 @@
     </div>
   </main>
 
-  <div id="voiceAudioContainer"
-    style="position:absolute;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;"></div>
+  <div id="voiceAudioContainer" style="position:absolute;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;"></div>
 
   <script>
     const DEFAULT_AVATAR = "data:image/svg+xml;utf8," + encodeURIComponent(
@@ -2652,61 +2605,6 @@
         const stRm = computeDeckAverageConnections(rmSelectedActorSet);
         rmEl.innerHTML = '選択中(' + stRm.count + '枚)の平均接続数: <strong>' + stRm.avgConn + '人</strong> / 1枚あたり（共演ペア計 ' + stRm.totalPairs + '組）';
       }
-    }
-
-    // --------- YouTube URL抽出＆インライン再生 ---------
-    function extractYoutubeVideos(text) {
-      if (!text) return [];
-      const regex = /(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})(?:[^\s]*?(?:[?&](?:t|start)=(\d+)))?/g;
-      const results = [];
-      const seen = new Set();
-      let match;
-      while ((match = regex.exec(text)) !== null) {
-        const vid = match[1];
-        const startSec = match[2] ? parseInt(match[2], 10) : 0;
-        if (!seen.has(vid)) {
-          seen.add(vid);
-          results.push({ vid, startSec });
-        }
-      }
-      return results;
-    }
-
-    function toggleYoutubePlayer(btnEl, vid, startSec) {
-      const card = btnEl.closest(".yt-embed-card");
-      if (!card) return;
-      const wrap = card.querySelector(".yt-iframe-wrap");
-      if (!wrap) return;
-      if (wrap.classList.contains("hidden")) {
-        const startParam = startSec > 0 ? "&start=" + startSec : "";
-        wrap.innerHTML = '<iframe src="https://www.youtube.com/embed/' + encodeURIComponent(vid) + '?autoplay=1&rel=0' + startParam + '" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>';
-        wrap.classList.remove("hidden");
-        btnEl.textContent = "閉じる";
-      } else {
-        wrap.innerHTML = "";
-        wrap.classList.add("hidden");
-        btnEl.textContent = "ここで再生";
-      }
-    }
-
-    function renderYoutubeCardsHtml(text) {
-      const vids = extractYoutubeVideos(text);
-      if (vids.length === 0) return "";
-      return vids.map(v => {
-        const thumbUrl = "https://img.youtube.com/vi/" + encodeURIComponent(v.vid) + "/mqdefault.jpg";
-        const watchUrl = "https://www.youtube.com/watch?v=" + encodeURIComponent(v.vid) + (v.startSec > 0 ? "&t=" + v.startSec + "s" : "");
-        return '<div class="yt-embed-card">' +
-          '<div class="yt-thumb-row">' +
-          '<img class="yt-thumb-img" src="' + thumbUrl + '" alt="YouTubeサムネイル" />' +
-          '<div style="min-width:0;flex:1;">' +
-          '<div style="font-size:0.74rem;color:#f87171;font-weight:bold;">YouTube動画</div>' +
-          '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;">' +
-          '<button type="button" class="btn btn-accent btn-xs" style="width:auto;" onclick="toggleYoutubePlayer(this, \'' + escapeHtml(v.vid) + '\', ' + v.startSec + ')">ここで再生</button>' +
-          '<a href="' + watchUrl + '" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-xs" style="text-decoration:none;">外部で開く</a>' +
-          '</div></div></div>' +
-          '<div class="yt-iframe-wrap hidden"></div>' +
-          '</div>';
-      }).join("");
     }
 
     // --------- システムステータスバナー描画 ---------
@@ -4334,14 +4232,32 @@
       } catch (e) { }
     }
 
+    function saveNotifPref(enabled) {
+      desktopNotifEnabled = Boolean(enabled);
+      localStorage.setItem("va_desktop_notif", desktopNotifEnabled ? "1" : "0");
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ action: "SET_NOTIFY_PREF", enabled: desktopNotifEnabled }));
+      }
+      updateNotifToggleBtn();
+    }
+
     function updateNotifToggleBtn() {
       const btn = document.getElementById("notifToggleBtn");
       if (!btn) return;
       const supported = ("Notification" in window);
-      const active = supported && desktopNotifEnabled && Notification.permission === "granted";
-      btn.textContent = active ? "通知ON" : "通知OFF";
-      btn.style.borderColor = active ? "#22c55e" : "#475569";
-      btn.style.color = active ? "#86efac" : "#e2e8f0";
+      if (desktopNotifEnabled && supported && Notification.permission === "granted") {
+        btn.textContent = "通知ON";
+        btn.style.borderColor = "#22c55e";
+        btn.style.color = "#86efac";
+      } else if (desktopNotifEnabled) {
+        btn.textContent = "通知ON(要許可)";
+        btn.style.borderColor = "#f59e0b";
+        btn.style.color = "#fde047";
+      } else {
+        btn.textContent = "通知OFF";
+        btn.style.borderColor = "#475569";
+        btn.style.color = "#e2e8f0";
+      }
     }
 
     async function toggleDesktopNotifications() {
@@ -4356,17 +4272,13 @@
       if (Notification.permission !== "granted") {
         const perm = await Notification.requestPermission();
         if (perm !== "granted") {
-          desktopNotifEnabled = false;
-          localStorage.setItem("va_desktop_notif", "0");
-          updateNotifToggleBtn();
+          saveNotifPref(false);
           return;
         }
-        desktopNotifEnabled = true;
+        saveNotifPref(true);
       } else {
-        desktopNotifEnabled = !desktopNotifEnabled;
+        saveNotifPref(!desktopNotifEnabled);
       }
-      localStorage.setItem("va_desktop_notif", desktopNotifEnabled ? "1" : "0");
-      updateNotifToggleBtn();
       if (desktopNotifEnabled) {
         await subscribeWebPush();
         playNotificationSound();
@@ -4395,14 +4307,26 @@
       } catch (e) { }
     }
 
-    function sendDesktopNotification(title, body, icon) {
+    async function sendDesktopNotification(title, body, icon) {
       if (!("Notification" in window) || Notification.permission !== "granted" || !desktopNotifEnabled) return;
+      const safeIcon = (icon && !String(icon).startsWith("data:")) ? icon : "/icon.svg";
+      const opts = {
+        body,
+        icon: safeIcon,
+        badge: "/icon.svg",
+        tag: "va-notify-" + Date.now(),
+        renotify: true,
+        requireInteraction: true
+      };
       try {
-        const n = new Notification(title, {
-          body,
-          icon: icon || undefined,
-          tag: "va-friend-login-" + Date.now()
-        });
+        const reg = await initServiceWorker();
+        if (reg && reg.showNotification) {
+          await reg.showNotification(title, opts);
+          return;
+        }
+      } catch (e) { }
+      try {
+        const n = new Notification(title, opts);
         n.onclick = () => {
           try { window.focus(); } catch (e) { }
           n.close();
@@ -5376,7 +5300,7 @@
     function renderSingleChatBox(boxId, messages) {
       const box = document.getElementById(boxId);
       if (!box) return;
-      const list = messages || [];
+      const list = (messages || []).slice(-80);
       const isGlobalBox = (boxId === "homeChatMessages");
       const parts = list.map(m => {
         if (m.isSystem) {
@@ -5403,7 +5327,6 @@
           : "";
 
         const textHtml = m.text ? '<div>' + formatChatTextWithMentions(m.text) + '</div>' : "";
-        const ytHtml = m.text ? renderYoutubeCardsHtml(m.text) : "";
         const imgs = Array.isArray(m.images) ? m.images : (m.image ? [m.image] : []);
         const imgHtml = imgs.length > 0
           ? '<div class="chat-images-grid">' + imgs.map(src => '<img class="chat-img" src="' + src + '" alt="送信画像" onclick="openImageInNewTab(this.src)" />').join("") + '</div>'
@@ -5412,7 +5335,7 @@
           '<img class="avatar-sm" src="' + av + '" style="margin-top:2px;cursor:pointer;" data-uid="' + escapeHtml(m.clientId) + '" onclick="openUserProfileModal(this.dataset.uid)" onerror="this.onerror=null;this.src=DEFAULT_AVATAR;" />' +
           '<div class="chat-bubble">' +
           '<div class="chat-meta"><span>' + whisperBadge + '<span style="cursor:pointer;text-decoration:underline;" data-uid="' + escapeHtml(m.clientId) + '" onclick="openUserProfileModal(this.dataset.uid)">' + escapeHtml(m.name) + '</span> ・ ' + escapeHtml(m.time || "") + '</span>' + delBtnHtml + '</div>' +
-          textHtml + ytHtml + imgHtml +
+          textHtml + imgHtml +
           '</div></div>';
       });
       box.innerHTML = parts.join("") || '<div style="color:var(--muted);font-size:0.8rem;text-align:center;margin-top:50px;">まだメッセージはありません</div>';
@@ -5515,6 +5438,14 @@
 
         if (msg.type === "MY_PROFILE_DATA") {
           myProfileData = msg.profile;
+          if (myProfileData && typeof myProfileData.notifyEnabled === "boolean") {
+            desktopNotifEnabled = myProfileData.notifyEnabled;
+            localStorage.setItem("va_desktop_notif", desktopNotifEnabled ? "1" : "0");
+            updateNotifToggleBtn();
+            if (desktopNotifEnabled && ("Notification" in window) && Notification.permission === "granted") {
+              subscribeWebPush();
+            }
+          }
           if (myProfileData && myProfileData.avatar && !savedAvatar) {
             savedAvatar = myProfileData.avatar;
             localStorage.setItem("va_player_avatar", savedAvatar);
@@ -5792,8 +5723,8 @@
       if (document.visibilityState === "visible") {
         if (!ws || ws.readyState !== WebSocket.OPEN) {
           initServiceWorker();
-          updateNotifToggleBtn();
-          connectWebSocket();
+    updateNotifToggleBtn();
+    connectWebSocket();
         } else if (activeRoomId) {
           ws.send(JSON.stringify({
             action: "RECONNECT",

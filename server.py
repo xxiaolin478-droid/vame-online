@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional, Set
 
 import openpyxl
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 import db
@@ -119,7 +119,7 @@ next(char_rows, None)
 for row in char_rows:
     if not row or row[0] is None:
         continue
-    actor = str(row[0]).strip()
+    actor = sys.intern(str(row[0]).strip())
     if not actor or actor in ("nan", "NaN", "None"):
         continue
     all_actors.append(actor)
@@ -128,7 +128,7 @@ for row in char_rows:
     for c_idx, cell in enumerate(row[1:]):
         if cell is None or c_idx >= len(anime_titles_for_char):
             continue
-        anime_title = anime_titles_for_char[c_idx]
+        anime_title = sys.intern(anime_titles_for_char[c_idx])
         if not anime_title:
             continue
         cell_str = str(cell).strip()
@@ -140,6 +140,7 @@ for row in char_rows:
             actor_animes_map[actor].append(anime_title)
 
 wb_char.close()
+del wb_char, ws_char, char_rows, header_row, anime_titles_for_char
 
 common_animes_db: Dict[tuple, List[str]] = {}
 unique_occurrences_set: Set[tuple] = set()
@@ -157,19 +158,19 @@ col_list = [str(c).strip() if c is not None else "" for c in (co_header[1:] if c
 for row in co_rows:
     if not row or row[0] is None:
         continue
-    a1 = str(row[0]).strip()
+    a1 = sys.intern(str(row[0]).strip())
     if not a1:
         continue
     for j, cell in enumerate(row[1:]):
         if cell is None or j >= len(col_list):
             continue
-        a2 = col_list[j]
+        a2 = sys.intern(col_list[j])
         if not a2 or a1 == a2:
             continue
         cell_str = str(cell).strip()
         if cell_str in ("-", "", "nan", "NaN"):
             continue
-        animes = [x.strip() for x in cell_str.split("`") if x.strip()]
+        animes = [sys.intern(x.strip()) for x in cell_str.split("`") if x.strip()]
         if not animes:
             continue
 
@@ -186,6 +187,7 @@ for row in co_rows:
             unique_occurrences_set.add((s_key[0], s_key[1], anime))
 
 wb_co.close()
+del wb_co, ws_co, co_rows, co_header, col_list
 
 all_animes: List[str] = sorted(list(all_animes_set))
 del all_animes_set
@@ -225,6 +227,19 @@ for a1, a2, anime in unique_occurrences_full:
 actor_coactors_list_map: Dict[str, List[str]] = {
     a: list(co_set) for a, co_set in actor_total_coactors.items()
 }
+del actor_total_coactors
+META_JSON_BYTES: bytes = json.dumps(
+    {
+        "totalActors": len(all_actors),
+        "actors": all_actors,
+        "actorAnimes": actor_animes_map,
+        "allAnimes": all_animes,
+        "actorCoactors": actor_coactors_list_map,
+    },
+    ensure_ascii=False,
+    separators=(",", ":"),
+).encode("utf-8")
+del actor_coactors_list_map
 
 del unique_occurrences_full
 del coactor_count_map
@@ -338,7 +353,7 @@ def record_whisper_audit(
         "imageCount": image_count,
         "time": now_jst_full_str(),
     })
-    if len(whisper_audit_logs) > 200:
+    if len(whisper_audit_logs) > 150:
         whisper_audit_logs.pop(0)
 
 
@@ -360,7 +375,7 @@ def add_global_chat(
         "name": name,
         "avatar": avatar,
         "text": text,
-        "images": images or [],
+        "images": (images or [])[:2],
         "isSystem": is_system,
         "toClientId": to_client_id,
         "toName": to_name,
@@ -371,7 +386,7 @@ def add_global_chat(
         record_whisper_audit(
             "ロビー全体", client_id, name, to_client_id, to_name, text, len(images or [])
         )
-    if len(global_chat_messages) > 150:
+    if len(global_chat_messages) > 80:
         global_chat_messages.pop(0)
 
 
@@ -741,6 +756,7 @@ def build_public_profile_payload(user_rec: Dict[str, Any], viewer_id: str = "", 
         "titles": user_rec.get("titles", []) if can_view_private else [],
         "titleCatalog": db.build_title_progress_catalog(user_rec) if is_self else None,
         "privacy": priv,
+        "notifyEnabled": bool(priv.get("notify_enabled", False)) if is_self else False,
         "favoriteDecks": user_rec.get("favorite_decks", []) if is_self else [],
         "transferCode": user_rec.get("transfer_code", "") if is_self else "",
         "loginCount": user_rec.get("login_count", 0),
@@ -1018,7 +1034,7 @@ class GameRoom:
             "name": name,
             "avatar": avatar,
             "text": text,
-            "images": images or [],
+            "images": (images or [])[:2],
             "isSystem": is_system,
             "toClientId": to_client_id,
             "toName": to_name,
@@ -1028,7 +1044,7 @@ class GameRoom:
             record_whisper_audit(
                 f"部屋「{self.room_name}」", client_id, name, to_client_id, to_name, text, len(images or [])
             )
-        if len(self.chat_messages) > 120:
+        if len(self.chat_messages) > 80:
             self.chat_messages.pop(0)
 
     def add_log(self, msg: str):
@@ -2066,15 +2082,24 @@ async def get_vapid_public_key():
     }
 
 
+APP_ICON_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">'
+    '<rect width="192" height="192" rx="36" fill="#0f172a"/>'
+    '<rect x="28" y="34" width="136" height="124" rx="16" fill="#1d4ed8"/>'
+    '<circle cx="96" cy="82" r="24" fill="#ffffff"/>'
+    '<path d="M54 142c0-20 19-32 42-32s42 12 42 32" fill="#ffffff"/>'
+    '</svg>'
+)
+
+
+@app.get("/icon.svg")
+async def get_app_icon():
+    return Response(content=APP_ICON_SVG, media_type="image/svg+xml")
+
+
 @app.get("/api/meta")
 async def get_meta():
-    return {
-        "totalActors": len(all_actors),
-        "actors": all_actors,
-        "actorAnimes": actor_animes_map,
-        "allAnimes": all_animes,
-        "actorCoactors": actor_coactors_list_map,
-    }
+    return Response(content=META_JSON_BYTES, media_type="application/json")
 
 
 @app.websocket("/ws")
@@ -2098,6 +2123,16 @@ async def websocket_endpoint(ws: WebSocket):
 
                 if action == "PING":
                     await ws.send_text('{"type":"PONG"}')
+                    continue
+
+                if action == "SET_NOTIFY_PREF":
+                    if client_id:
+                        enabled = bool(data.get("enabled", False))
+                        u_rec = await db.get_or_create_user(client_id)
+                        priv = dict(u_rec.get("privacy") or {})
+                        priv["notify_enabled"] = enabled
+                        u_rec["privacy"] = priv
+                        await db.save_user(u_rec)
                     continue
 
                 if action == "SAVE_PUSH_SUBSCRIPTION":
