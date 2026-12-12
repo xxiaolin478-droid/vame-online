@@ -423,7 +423,8 @@ def get_room_list_data(viewer_id: str = "", is_gm: bool = False, viewer_friends:
                 continue
             f_set = viewer_friends if viewer_friends is not None else set()
             if room.friends_only:
-                if room.host_id not in f_set or viewer_id not in room.host_friends_cache:
+                host_live_friends = set(connected_users[room.host_id].get("friends", [])) if room.host_id in connected_users else room.host_friends_cache
+                if room.host_id not in f_set or (viewer_id not in room.host_friends_cache and viewer_id not in host_live_friends):
                     continue
             blocked_by_ghost = False
             for ai in room.ai_configs:
@@ -532,7 +533,7 @@ async def broadcast_featured_decks():
 
 
 async def notify_friends_user_login(login_client_id: str, name: str, avatar: str, friend_ids: List[str]):
-    """フレンドがログインしたとき、オンラインのフレンドへは即座に、オフラインのフレンドへはDBキューに通知を飛ばす"""
+    """フレンドがログインしたとき、オンライン中のフレンドへリアルタイムに通知を送る"""
     if not friend_ids:
         return
     now_str = db.now_jst_full()
@@ -555,27 +556,7 @@ async def notify_friends_user_login(login_client_id: str, name: str, avatar: str
             try:
                 await ws.send_text(payload)
             except Exception:
-                await db.push_offline_notification(
-                    fid,
-                    {
-                        "type": "FRIEND_LOGIN",
-                        "from_id": login_client_id,
-                        "name": name,
-                        "avatar": avatar,
-                        "created_at": now_str,
-                    },
-                )
-        else:
-            await db.push_offline_notification(
-                fid,
-                {
-                    "type": "FRIEND_LOGIN",
-                    "from_id": login_client_id,
-                    "name": name,
-                    "avatar": avatar,
-                    "created_at": now_str,
-                },
-            )
+                pass
 
 
 async def build_friends_detail_list(user_rec: Dict[str, Any]) -> Dict[str, Any]:
@@ -2050,18 +2031,6 @@ async def websocket_endpoint(ws: WebSocket):
                         )
                     )
 
-                    offline_notifs = await db.pop_offline_notifications(client_id)
-                    if offline_notifs:
-                        await ws.send_text(
-                            json.dumps(
-                                {
-                                    "type": "OFFLINE_NOTIFICATIONS",
-                                    "notifications": offline_notifs,
-                                },
-                                ensure_ascii=False,
-                            )
-                        )
-
                     await ws.send_text(
                         json.dumps(
                             {
@@ -2256,25 +2225,28 @@ async def websocket_endpoint(ws: WebSocket):
                             ensure_ascii=False,
                         )
                     )
-                    if target_id in connected_users and connected_users[target_id].get("ws"):
+                    if target_id:
                         try:
                             ot_rec = await db.get_or_create_user(target_id)
-                            connected_users[target_id]["friends"] = list(ot_rec.get("friends", []))
+                            ot_friends = list(ot_rec.get("friends", []))
+                            if target_id in connected_users:
+                                connected_users[target_id]["friends"] = ot_friends
                             for r in rooms.values():
                                 if r.host_id == target_id:
-                                    r.host_friends_cache = set(ot_rec.get("friends", []))
-                            ot_fdata = await build_friends_detail_list(ot_rec)
-                            await connected_users[target_id]["ws"].send_text(
-                                json.dumps(
-                                    {
-                                        "type": "MY_PROFILE_DATA",
-                                        "profile": build_public_profile_payload(ot_rec, target_id, connected_users[target_id].get("is_gm", False)),
-                                        "friendsData": ot_fdata,
-                                        "isGM": connected_users[target_id].get("is_gm", False),
-                                    },
-                                    ensure_ascii=False,
+                                    r.host_friends_cache = set(ot_friends)
+                            if target_id in connected_users and connected_users[target_id].get("ws"):
+                                ot_fdata = await build_friends_detail_list(ot_rec)
+                                await connected_users[target_id]["ws"].send_text(
+                                    json.dumps(
+                                        {
+                                            "type": "MY_PROFILE_DATA",
+                                            "profile": build_public_profile_payload(ot_rec, target_id, connected_users[target_id].get("is_gm", False)),
+                                            "friendsData": ot_fdata,
+                                            "isGM": connected_users[target_id].get("is_gm", False),
+                                        },
+                                        ensure_ascii=False,
+                                    )
                                 )
-                            )
                         except Exception:
                             pass
                     await broadcast_room_list()
@@ -3035,6 +3007,9 @@ async def websocket_endpoint(ws: WebSocket):
                             was_disconnected = client_id not in room.connections
                             room.connections[client_id] = ws
                             current_room = room
+                            if client_id in room.voice_peers:
+                                del room.voice_peers[client_id]
+                                await room.broadcast_voice_peers()
                             room.restore_human_from_ghost_substitute(client_id, name)
                             if client_id in connected_users:
                                 connected_users[client_id]["room_id"] = rid
