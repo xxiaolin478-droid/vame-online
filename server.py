@@ -2063,8 +2063,9 @@ def gen_room_id() -> str:
             return rid
 
 
-def _fetch_tweet_image_url_sync(tweet_user: str, tweet_id: str) -> str:
+def _fetch_tweet_media_sync(tweet_user: str, tweet_id: str) -> Dict[str, str]:
     headers = {"User-Agent": "Mozilla/5.0 (compatible; SeiyuCardOnline/1.0)"}
+    result = {"imageUrl": "", "videoUrl": ""}
     # 1. Try FxTwitter API
     try:
         req = urllib.request.Request(f"https://api.fxtwitter.com/{tweet_user}/status/{tweet_id}", headers=headers)
@@ -2072,18 +2073,30 @@ def _fetch_tweet_image_url_sync(tweet_user: str, tweet_id: str) -> str:
             data = json.loads(resp.read().decode("utf-8", errors="ignore"))
             tw = data.get("tweet") or {}
             media = tw.get("media") or {}
+            videos = media.get("videos") or []
+            if videos and isinstance(videos[0], dict):
+                v0 = videos[0]
+                if v0.get("url"):
+                    result["videoUrl"] = str(v0["url"])[:500]
+                if v0.get("thumbnail_url"):
+                    result["imageUrl"] = str(v0["thumbnail_url"])[:500]
+                if result["videoUrl"] or result["imageUrl"]:
+                    return result
             photos = media.get("photos") or []
             if photos and isinstance(photos[0], dict) and photos[0].get("url"):
-                return str(photos[0]["url"])[:400]
+                result["imageUrl"] = str(photos[0]["url"])[:500]
+                return result
             all_m = media.get("all") or []
             for item in all_m:
                 if isinstance(item, dict):
+                    if item.get("type") in ("video", "gif") and item.get("url"):
+                        result["videoUrl"] = str(item["url"])[:500]
+                        result["imageUrl"] = str(item.get("thumbnail_url") or "")[:500]
+                        return result
                     u = item.get("url") or item.get("thumbnail_url")
                     if u:
-                        return str(u)[:400]
-            videos = media.get("videos") or []
-            if videos and isinstance(videos[0], dict) and videos[0].get("thumbnail_url"):
-                return str(videos[0]["thumbnail_url"])[:400]
+                        result["imageUrl"] = str(u)[:500]
+                        return result
     except Exception:
         pass
     # 2. Fallback: Twitter syndication API
@@ -2091,15 +2104,25 @@ def _fetch_tweet_image_url_sync(tweet_user: str, tweet_id: str) -> str:
         req2 = urllib.request.Request(f"https://cdn.syndication.twimg.com/tweet-result?id={tweet_id}&token=x", headers=headers)
         with urllib.request.urlopen(req2, timeout=5) as resp2:
             data2 = json.loads(resp2.read().decode("utf-8", errors="ignore"))
+            vid = data2.get("video") or {}
+            if isinstance(vid, dict) and vid.get("variants"):
+                mp4s = [v for v in vid["variants"] if isinstance(v, dict) and v.get("type") == "video/mp4" and v.get("src")]
+                if mp4s:
+                    result["videoUrl"] = str(mp4s[-1]["src"])[:500]
+                if vid.get("poster"):
+                    result["imageUrl"] = str(vid["poster"])[:500]
+                if result["videoUrl"] or result["imageUrl"]:
+                    return result
             for key in ("mediaDetails", "photos"):
                 arr = data2.get(key) or []
                 if arr and isinstance(arr[0], dict):
                     u = arr[0].get("media_url_https") or arr[0].get("url")
                     if u:
-                        return str(u)[:400]
+                        result["imageUrl"] = str(u)[:500]
+                        return result
     except Exception:
         pass
-    return ""
+    return result
 
 
 async def _process_daily_mission_play(room: "GameRoom", client_id: str, hand_card: str, field_card: str, ws: WebSocket, is_gm_session: bool):
@@ -3484,7 +3507,7 @@ async def websocket_endpoint(ws: WebSocket):
                     st["points"] = cur_pt - ANIME_AD_COST
                     await db.save_user(user_rec)
 
-                    image_url = await asyncio.to_thread(_fetch_tweet_image_url_sync, tweet_user, tweet_id)
+                    media_info = await asyncio.to_thread(_fetch_tweet_media_sync, tweet_user, tweet_id)
                     now_ts = int(datetime.datetime.now(datetime.timezone.utc).timestamp())
                     ad_rec = {
                         "adId": f"ad_{''.join(random.choices(string.ascii_lowercase + string.digits, k=8))}",
@@ -3494,7 +3517,8 @@ async def websocket_endpoint(ws: WebSocket):
                         "comment": comment,
                         "tweetUrl": clean_url,
                         "tweetId": tweet_id,
-                        "imageUrl": image_url,
+                        "imageUrl": media_info.get("imageUrl", ""),
+                        "videoUrl": media_info.get("videoUrl", ""),
                         "createdAt": db.now_jst_full(),
                         "expiresTs": now_ts + ANIME_AD_DURATION_SEC,
                         "likes": [],
