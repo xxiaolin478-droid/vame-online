@@ -1949,7 +1949,7 @@
 
   <!-- ポイントショップモーダル -->
   <div id="shopModalBackdrop" class="modal-backdrop hidden" onclick="if(event.target===this) closeShopModal()">
-    <div class="modal-card" style="max-width:560px;" onclick="event.stopPropagation()">
+    <div class="modal-dialog" style="max-width:560px;background:#ffffff;" onclick="event.stopPropagation()">
       <div class="modal-header">
         <span style="display:flex;align-items:center;gap:8px;">
           ポイントショップ
@@ -1963,7 +1963,7 @@
 
   <!-- リアクション／いいねユーザー一覧ポップアップ -->
   <div id="reactionUsersBackdrop" class="modal-backdrop hidden" onclick="closeReactionUsersPopup()">
-    <div class="modal-card" style="max-width:340px;" onclick="event.stopPropagation()">
+    <div class="modal-dialog" style="max-width:340px;background:#ffffff;" onclick="event.stopPropagation()">
       <div class="modal-header">
         <span id="reactionUsersTitle">リアクションした人</span>
         <button type="button" class="btn btn-outline btn-xs" style="width:auto;"
@@ -2642,6 +2642,7 @@
     document.getElementById("homeMyNameDisplay").textContent = savedName;
 
     let savedAvatar = localStorage.getItem("va_player_avatar") || "";
+    let savedHeaderImage = localStorage.getItem("va_player_header") || "";
     const avatarPreviewEl = document.getElementById("avatarPreviewImg");
     avatarPreviewEl.src = savedAvatar || DEFAULT_AVATAR;
 
@@ -3230,9 +3231,14 @@
           '<div style="font-size:0.72rem;color:#64748b;">宣伝: ' + escapeHtml(ad.authorName || "") + ' ／ ' + remTxt + '</div>' +
           '</div>' +
           (ad.comment ? '<div style="font-size:0.78rem;color:#334155;background:#f1f5f9;padding:5px 7px;border-radius:5px;">' + escapeHtml(ad.comment) + '</div>' : '') +
-          '<div class="anime-ad-embed" id="adEmbed_' + safeId + '">' +
-          '<div style="font-size:0.74rem;color:#64748b;padding:6px;text-align:center;">ポストを読み込み中...</div>' +
-          '</div>' +
+          (ad.imageUrl
+            ? '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" style="display:block;border-radius:6px;overflow:hidden;border:1px solid #e2e8f0;background:#0f172a;">' +
+            '<img src="' + escapeHtml(ad.imageUrl) + '" alt="' + escapeHtml(ad.animeName || "キービジュアル") + '" style="width:100%;max-height:220px;object-fit:cover;display:block;" onerror="this.style.display=\'none\'" />' +
+            '</a>'
+            : '') +
+          '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;text-decoration:none;color:#1d4ed8;font-size:0.75rem;word-break:break-all;">' +
+          '<span>🔗</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(ad.tweetUrl || "") + '</span><span style="flex-shrink:0;font-weight:bold;">開く ↗</span>' +
+          '</a>' +
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
           '<div style="display:flex;align-items:center;gap:6px;">' +
           '<button type="button" class="ad-like-btn' + ((Array.isArray(ad.likes) && ad.likes.includes(clientId)) ? ' active' : '') + '" ' +
@@ -3248,24 +3254,7 @@
           '</div>';
       }).join("");
 
-      ensureTwitterWidgetsLoaded(() => {
-        visible.forEach(ad => {
-          const el = document.getElementById("adEmbed_" + ad.adId);
-          if (el && ad.tweetId && window.twttr && window.twttr.widgets) {
-            el.innerHTML = "";
-            window.twttr.widgets.createTweet(ad.tweetId, el, {
-              align: "center",
-              conversation: "none",
-              cards: "visible",
-              lang: "ja"
-            }).then(node => {
-              if (!node && el) {
-                el.innerHTML = '<div style="font-size:0.74rem;color:#64748b;padding:6px;text-align:center;">Xポストのプレビューを表示できませんでした（下のリンクから開けます）</div>';
-              }
-            });
-          }
-        });
-      });
+
     }
 
     function renderDailyMissionCard() {
@@ -4267,7 +4256,11 @@
         }
       }
 
-      let html = '<div style="display:flex; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap;">' +
+      const hdrImg = isSelf ? (prof.headerImage || savedHeaderImage || "") : (prof.headerImage || "");
+      let html = (hdrImg
+        ? '<div style="margin-bottom:10px;border-radius:8px;overflow:hidden;border:1px solid #cbd5e1;background:#0f172a;"><img src="' + hdrImg + '" alt="ヘッダー画像" style="width:100%;max-height:130px;object-fit:cover;display:block;" /></div>'
+        : '') +
+        '<div style="display:flex; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap;">' +
         '<img src="' + av + '" class="avatar-preview" onerror="this.onerror=null;this.src=DEFAULT_AVATAR;" />' +
         '<div style="min-width:0; flex:1;">' +
         '<div style="font-size:1rem; font-weight:bold; word-break:break-word;">' + escapeHtml(prof.name) + ' <span style="font-size:0.74rem;color:var(--muted);">ID: ' + escapeHtml(prof.clientId) + '</span></div>' +
@@ -4282,6 +4275,8 @@
           '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">' +
           '<label class="btn btn-outline btn-xs" style="cursor:pointer;margin:0;">アイコン変更<input type="file" accept="image/*" class="hidden" onchange="onAvatarSelected(event)" /></label>' +
           '<button type="button" class="btn btn-outline btn-xs" onclick="clearAvatar()">アイコンリセット</button>' +
+          '<label class="btn btn-outline btn-xs" style="cursor:pointer;margin:0;">ヘッダー画像変更<input type="file" accept="image/*" class="hidden" onchange="onHeaderImageSelected(event)" /></label>' +
+          '<button type="button" class="btn btn-outline btn-xs" onclick="clearHeaderImage()">ヘッダー削除</button>' +
           '</div>' +
           '<div class="form-row" style="margin-bottom:6px;">' +
           '<label>プレイヤーネーム</label>' +
@@ -5483,6 +5478,55 @@
       reader.readAsDataURL(file);
     }
 
+
+    function onHeaderImageSelected(event) {
+      const file = event.target.files[0];
+      event.target.value = "";
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 720;
+          const maxH = 240;
+          let w = img.width;
+          let h = img.height;
+          const ratio = Math.min(maxW / w, maxH / h, 1);
+          w = Math.max(1, Math.round(w * ratio));
+          h = Math.max(1, Math.round(h * ratio));
+          const canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
+          savedHeaderImage = dataUrl;
+          try { localStorage.setItem("va_player_header", dataUrl); } catch (err) { }
+          sendSafe({
+            action: "UPDATE_PROFILE",
+            clientId,
+            playerName: getCurrentPlayerName(),
+            avatar: savedAvatar,
+            headerImage: dataUrl
+          });
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function clearHeaderImage() {
+      savedHeaderImage = "";
+      localStorage.removeItem("va_player_header");
+      sendSafe({
+        action: "UPDATE_PROFILE",
+        clientId,
+        playerName: getCurrentPlayerName(),
+        avatar: savedAvatar,
+        headerImage: ""
+      });
+    }
+
     function clearAvatar() {
       savedAvatar = "";
       localStorage.removeItem("va_player_avatar");
@@ -6009,6 +6053,11 @@
       rmSettingsDirty = true;
       const isEndless = document.getElementById("rmEndlessSelect").value === "1";
       document.getElementById("rmExtraCardRow").classList.toggle("hidden", !isEndless);
+      const sh = document.getElementById("rmStartHandInput");
+      if (sh) {
+        sh.max = isEndless ? "5" : "20";
+        if (isEndless && (parseInt(sh.value, 10) || 5) > 5) sh.value = "5";
+      }
     }
 
     function renderRmAiConfigs(presetList = null, markDirty = false) {
@@ -6604,6 +6653,13 @@
           const gLv = (myProfileData.ghostLevel) ? myProfileData.ghostLevel.level : 1;
           document.getElementById("myGhostLevelPreview").textContent =
             "プレイヤーLv." + gLv + " ／ ログイン " + (myProfileData.loginDays || 0) + "日目";
+          if (typeof myProfileData.headerImage === "string") {
+            savedHeaderImage = myProfileData.headerImage;
+            try {
+              if (savedHeaderImage) localStorage.setItem("va_player_header", savedHeaderImage);
+              else localStorage.removeItem("va_player_header");
+            } catch (err) { }
+          }
           const homePt = document.getElementById("homePointBadge");
           if (homePt) homePt.textContent = (myProfileData.points || 0) + " pt";
           renderDailyMissionCard();
@@ -6970,6 +7026,11 @@
     function toggleExtraRow() {
       const isEndless = document.getElementById("endlessSelect").value === "1";
       document.getElementById("extraCardRow").classList.toggle("hidden", !isEndless);
+      const sh = document.getElementById("startHandInput");
+      if (sh) {
+        sh.max = isEndless ? "5" : "20";
+        if (isEndless && (parseInt(sh.value, 10) || 5) > 5) sh.value = "5";
+      }
     }
 
     function renderAiConfigs(forceReset = false) {
@@ -7071,7 +7132,7 @@
           roomName: document.getElementById("roomNameInput").value.trim(),
           endlessMode: document.getElementById("endlessSelect").value === "1",
           declareMode: document.getElementById("declareModeSelect").value === "1",
-          startHandSize: parseInt(document.getElementById("startHandInput").value) || 5,
+          startHandSize: Math.min(document.getElementById("endlessSelect").value === "1" ? 5 : 20, Math.max(1, parseInt(document.getElementById("startHandInput").value) || 5)),
           extraCard: parseInt(document.getElementById("extraCardInput").value) || 3,
           selectedActors: actorsArr,
           customActors: customsArr,
@@ -7142,7 +7203,7 @@
             endlessMode: document.getElementById("rmEndlessSelect").value === "1",
             declareMode: document.getElementById("rmDeclareModeSelect").value === "1",
             friendsOnly: document.getElementById("rmFriendsOnlyCheck").checked,
-            startHandSize: parseInt(document.getElementById("rmStartHandInput").value) || 5,
+            startHandSize: Math.min(document.getElementById("rmEndlessSelect").value === "1" ? 5 : 20, Math.max(1, parseInt(document.getElementById("rmStartHandInput").value) || 5)),
             extraCard: parseInt(document.getElementById("rmExtraCardInput").value) || 3,
             selectedActors: orderedSelectedActors,
             customActors: rmCustomActorsList.slice(),

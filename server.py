@@ -889,6 +889,7 @@ def build_public_profile_payload(user_rec: Dict[str, Any], viewer_id: str = "", 
         "clientId": cid,
         "name": (online_u.get("name") if online_u else "") or user_rec.get("name", ""),
         "avatar": resolved_avatar,
+        "headerImage": str(st.get("header_image", "") or ""),
         "bio": user_rec.get("bio", ""),
         "equippedTitle": user_rec.get("equipped_title", ""),
         "equippedColor": user_rec.get("equipped_color", "gold"),
@@ -1137,7 +1138,10 @@ class GameRoom:
             self.friends_only = bool(new_settings["friendsOnly"])
             merged["friendsOnly"] = self.friends_only
         if "startHandSize" in new_settings:
-            merged["startHandSize"] = max(1, min(int(new_settings.get("startHandSize", 5)), 20))
+            max_sh = 5 if merged.get("endlessMode") else 20
+            merged["startHandSize"] = max(1, min(int(new_settings.get("startHandSize", 5)), max_sh))
+        if merged.get("endlessMode"):
+            merged["startHandSize"] = max(1, min(int(merged.get("startHandSize", 5)), 5))
         if "extraCard" in new_settings:
             merged["extraCard"] = max(1, min(int(new_settings.get("extraCard", 3)), 15))
         if "selectedActors" in new_settings and isinstance(new_settings["selectedActors"], list):
@@ -1295,7 +1299,7 @@ class GameRoom:
 
     def _compute_best_ai100_move(self, hand: List[str], field: List[str]) -> Optional[dict]:
         endless = bool(self.settings.get("endlessMode", False))
-        start_hand = max(1, min(int(self.settings.get("startHandSize", 5)), 20))
+        start_hand = max(1, min(int(self.settings.get("startHandSize", 5)), 5 if endless else 20))
         end_limit = start_hand + max(1, min(int(self.settings.get("extraCard", 3)), 15))
         total_va = len(self.voice_actors)
         va_set = self.voice_actors_set
@@ -1601,7 +1605,7 @@ class GameRoom:
         self.acted_in_round = False
         self.last_changed_field_idx = None
 
-        start_hand = max(1, min(int(self.settings.get("startHandSize", 5)), 20))
+        start_hand = max(1, min(int(self.settings.get("startHandSize", 5)), 5 if endless else 20))
         for p in self.players:
             p["hand"] = [c for _ in range(start_hand) if (c := self.draw_card())]
 
@@ -1890,7 +1894,7 @@ class GameRoom:
 
     def check_victory_and_advance(self):
         endless = bool(self.settings.get("endlessMode", False))
-        start_hand = max(1, min(int(self.settings.get("startHandSize", 5)), 20))
+        start_hand = max(1, min(int(self.settings.get("startHandSize", 5)), 5 if endless else 20))
         extra_card = max(1, min(int(self.settings.get("extraCard", 3)), 15))
         end_limit = start_hand + extra_card
         n = len(self.players)
@@ -1958,7 +1962,7 @@ class GameRoom:
         p = self.players[pid]
         hand = p["hand"]
         endless = bool(self.settings.get("endlessMode", False))
-        start_hand = max(1, min(int(self.settings.get("startHandSize", 5)), 20))
+        start_hand = max(1, min(int(self.settings.get("startHandSize", 5)), 5 if endless else 20))
         end_limit = start_hand + max(1, min(int(self.settings.get("extraCard", 3)), 15))
 
         ghost_prof = self.ai_ghost_profiles.get(pid)
@@ -2057,6 +2061,45 @@ def gen_room_id() -> str:
         rid = "".join(random.choices(string.digits, k=5))
         if rid not in rooms:
             return rid
+
+
+def _fetch_tweet_image_url_sync(tweet_user: str, tweet_id: str) -> str:
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; SeiyuCardOnline/1.0)"}
+    # 1. Try FxTwitter API
+    try:
+        req = urllib.request.Request(f"https://api.fxtwitter.com/{tweet_user}/status/{tweet_id}", headers=headers)
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+            tw = data.get("tweet") or {}
+            media = tw.get("media") or {}
+            photos = media.get("photos") or []
+            if photos and isinstance(photos[0], dict) and photos[0].get("url"):
+                return str(photos[0]["url"])[:400]
+            all_m = media.get("all") or []
+            for item in all_m:
+                if isinstance(item, dict):
+                    u = item.get("url") or item.get("thumbnail_url")
+                    if u:
+                        return str(u)[:400]
+            videos = media.get("videos") or []
+            if videos and isinstance(videos[0], dict) and videos[0].get("thumbnail_url"):
+                return str(videos[0]["thumbnail_url"])[:400]
+    except Exception:
+        pass
+    # 2. Fallback: Twitter syndication API
+    try:
+        req2 = urllib.request.Request(f"https://cdn.syndication.twimg.com/tweet-result?id={tweet_id}&token=x", headers=headers)
+        with urllib.request.urlopen(req2, timeout=5) as resp2:
+            data2 = json.loads(resp2.read().decode("utf-8", errors="ignore"))
+            for key in ("mediaDetails", "photos"):
+                arr = data2.get(key) or []
+                if arr and isinstance(arr[0], dict):
+                    u = arr[0].get("media_url_https") or arr[0].get("url")
+                    if u:
+                        return str(u)[:400]
+    except Exception:
+        pass
+    return ""
 
 
 async def _process_daily_mission_play(room: "GameRoom", client_id: str, hand_card: str, field_card: str, ws: WebSocket, is_gm_session: bool):
@@ -2627,6 +2670,8 @@ async def websocket_endpoint(ws: WebSocket):
                     if "avatar" in data:
                         user_rec["avatar"] = str(data.get("avatar", "") or "")[:35000]
                     avatar = user_rec.get("avatar", "")
+                    if "headerImage" in data:
+                        user_rec.setdefault("stats", {})["header_image"] = str(data.get("headerImage", "") or "")[:65000]
                     if "bio" in data:
                         user_rec["bio"] = str(data.get("bio", "")).strip()[:120]
                     if "privacy" in data and isinstance(data["privacy"], dict):
@@ -3439,6 +3484,7 @@ async def websocket_endpoint(ws: WebSocket):
                     st["points"] = cur_pt - ANIME_AD_COST
                     await db.save_user(user_rec)
 
+                    image_url = await asyncio.to_thread(_fetch_tweet_image_url_sync, tweet_user, tweet_id)
                     now_ts = int(datetime.datetime.now(datetime.timezone.utc).timestamp())
                     ad_rec = {
                         "adId": f"ad_{''.join(random.choices(string.ascii_lowercase + string.digits, k=8))}",
@@ -3448,6 +3494,7 @@ async def websocket_endpoint(ws: WebSocket):
                         "comment": comment,
                         "tweetUrl": clean_url,
                         "tweetId": tweet_id,
+                        "imageUrl": image_url,
                         "createdAt": db.now_jst_full(),
                         "expiresTs": now_ts + ANIME_AD_DURATION_SEC,
                         "likes": [],
