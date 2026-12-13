@@ -1941,6 +1941,21 @@
           <div class="tut-item">ロビー全体チャットは24時間で自動削除されます。<code>@名前</code> でメンション、宛先選択で内緒チャット、<code>@GM 内容</code>
             でGM連絡、<code>😊+</code> で絵文字リアクション、ルーム内の音声通話も利用可能です。</div>
           <div class="tut-item">端末変更やデータ消去に備え、「プロフィール・戦績・設定」に表示される<b>IDと引き継ぎコード（8桁）</b>を控えておくと、いつでもアカウントを復元できます。</div>
+          <div class="tut-item">チャットリアクションや布教広告の <b>👍 いいね</b> は、<b>長押し</b>（PCでは右クリック）することで誰が押したかを確認できます。</div>
+        </div>
+        <div class="tut-step">
+          <strong>7. デイリーミッション・ポイントショップ・布教広告・プロフィール</strong>
+          <div class="tut-item">
+            <b>デイリーミッション（毎日0:00更新）</b>：毎日選ばれるピックアップ声優5人のうち1人を、<b>使用カード200枚以上の部屋</b>で手札から出すか場の対象として使うと達成です（対人戦 30pt／AI戦
+            15pt・イベント倍率時は変動）。</div>
+          <div class="tut-item">
+            <b>ポイントショップ</b>：貯めたポイントで<b>布教広告（30pt／3時間掲載）</b>・<b>お気に入りデッキ保存枠の拡張（最大15枠）</b>・<b>追加チャットリアクション</b>と交換できます。
+          </div>
+          <div class="tut-item"><b>布教広告</b>：X（画像・動画）または YouTube のURLを貼ってホーム画面に3時間掲載できます（同時最大8件・不要な広告は右上の <code>×</code>
+            で非表示・投稿者本人はポイント返却なしで取り消し可能）。</div>
+          <div class="tut-item">
+            <b>プロフィール装飾</b>：アイコンだけでなく横長の<b>ヘッダー画像</b>を設定でき、称号も最大3枠までセット可能です（最上位は虹色バッジ）。また、エンドレスルールの初期手札は最大5枚まで設定できます。
+          </div>
         </div>
         <button type="button" class="btn btn-primary btn-sm" onclick="closeTutorialModal()">閉じる</button>
       </div>
@@ -2078,11 +2093,11 @@
         </div>
       </div>
 
-      <!-- X布教コーナー -->
+      <!-- 布教コーナー -->
       <div class="card-box hidden" id="animeAdsSection" style="border-color:#93c5fd;background:#f8fafc;">
         <div
           style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
-          <h2 style="margin-bottom:0;font-size:0.95rem;color:#1e40af;">X布教コーナー</h2>
+          <h2 style="margin-bottom:0;font-size:0.95rem;color:#1e40af;">布教コーナー</h2>
           <button type="button" class="btn btn-outline btn-xs" style="width:auto;"
             onclick="openShopModal()">広告を出す（30pt/3時間）</button>
         </div>
@@ -2270,7 +2285,7 @@
             <button id="gmToggleRefereeBtn" class="btn btn-accent btn-sm hidden" style="width:auto;"
               onclick="gmRoomControl('TOGGLE_REFEREE')">観戦審判切替</button>
             <button class="btn btn-outline btn-sm" onclick="copyCurrentRoomDeckCode()">デッキコード</button>
-            <button class="btn btn-outline btn-sm" onclick="leaveRoom()">退出してホームへ</button>
+            <button class="btn btn-danger btn-sm" style="width:auto;" onclick="leaveRoom()">退出してホームへ</button>
           </div>
         </div>
 
@@ -2362,7 +2377,7 @@
         <div>
           <strong>観戦・審判モード</strong>
         </div>
-        <button class="btn btn-outline btn-sm" onclick="leaveRoom()">ホームに戻る</button>
+        <button class="btn btn-danger btn-sm" style="width:auto;" onclick="leaveRoom()">ホームに戻る</button>
       </div>
 
       <!-- エンドレスモード敗退バナー -->
@@ -2546,7 +2561,7 @@
 
         <div class="result-btn-group" style="margin-top:0;">
           <button class="btn btn-primary hidden" id="rematchBtn" onclick="restartGame()">もう一度プレイ</button>
-          <button class="btn btn-outline" onclick="leaveRoom()">ホームに戻る（退出）</button>
+          <button class="btn btn-danger" onclick="leaveRoom()">ホームに戻る（退出）</button>
         </div>
         <p id="waitingRematchText" class="hidden"
           style="text-align:center;color:var(--muted);font-weight:bold;margin-top:8px;">
@@ -3201,7 +3216,7 @@
     }
 
     function cancelMyAnimeAd(adId) {
-      if (!confirm("このX布教広告を取り消しますか？\n※消費したポイントは返却されません。")) return;
+      if (!confirm("この布教広告を取り消しますか？\n※消費したポイントは返却されません。")) return;
       sendSafe({ action: "CANCEL_ANIME_AD", adId });
     }
 
@@ -3244,19 +3259,26 @@
           '<div style="font-size:0.72rem;color:#64748b;">宣伝: ' + escapeHtml(ad.authorName || "") + ' ／ ' + remTxt + '</div>' +
           '</div>' +
           (ad.comment ? '<div style="font-size:0.78rem;color:#334155;background:#f1f5f9;padding:5px 7px;border-radius:5px;">' + escapeHtml(ad.comment) + '</div>' : '') +
-          (ad.videoUrl
-            ? '<div id="adVidWrap_' + safeId + '" style="border-radius:6px;overflow:hidden;border:1px solid #e2e8f0;background:#0f172a;">' +
-            '<video controls preload="metadata" playsinline src="/api/ad-video/' + encodeURIComponent(ad.adId || "") + '" ' + (ad.imageUrl ? ('poster="' + escapeHtml(ad.imageUrl) + '" ') : '') +
-            'onerror="fallbackAdVideoToThumb(\'' + safeId + '\')" ' +
-            'style="width:100%;height:auto;max-height:360px;display:block;"></video>' +
+          (ad.youtubeId
+            ? '<div style="position:relative;width:100%;aspect-ratio:16/9;border-radius:6px;overflow:hidden;border:1px solid #e2e8f0;background:#0f172a;">' +
+            '<iframe src="https://www.youtube.com/embed/' + encodeURIComponent(ad.youtubeId) + '" ' +
+            'style="position:absolute;inset:0;width:100%;height:100%;border:0;" ' +
+            'allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen ' +
+            'referrerpolicy="strict-origin-when-cross-origin"></iframe>' +
             '</div>'
-            : (ad.imageUrl
-              ? '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" title="タップして元のポストを開く" style="display:block;border-radius:6px;overflow:hidden;border:1px solid #e2e8f0;background:#f8fafc;">' +
-              '<img src="' + escapeHtml(ad.imageUrl) + '" alt="' + escapeHtml(ad.animeName || "キービジュアル") + '" referrerpolicy="no-referrer" style="width:100%;height:auto;display:block;" onerror="this.style.display=\'none\'" />' +
-              '</a>'
-              : '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;text-decoration:none;color:#1d4ed8;font-size:0.75rem;word-break:break-all;">' +
-              '<span>🔗</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(ad.tweetUrl || "") + '</span><span style="flex-shrink:0;font-weight:bold;">開く ↗</span>' +
-              '</a>')) +
+            : (ad.videoUrl
+              ? '<div id="adVidWrap_' + safeId + '" style="border-radius:6px;overflow:hidden;border:1px solid #e2e8f0;background:#0f172a;">' +
+              '<video controls preload="metadata" playsinline src="/api/ad-video/' + encodeURIComponent(ad.adId || "") + '" ' + (ad.imageUrl ? ('poster="' + escapeHtml(ad.imageUrl) + '" ') : '') +
+              'onerror="fallbackAdVideoToThumb(\'' + safeId + '\')" ' +
+              'style="width:100%;height:auto;max-height:360px;display:block;"></video>' +
+              '</div>'
+              : (ad.imageUrl
+                ? '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" title="タップして元のポストを開く" style="display:block;border-radius:6px;overflow:hidden;border:1px solid #e2e8f0;background:#f8fafc;">' +
+                '<img src="' + escapeHtml(ad.imageUrl) + '" alt="' + escapeHtml(ad.animeName || "キービジュアル") + '" referrerpolicy="no-referrer" style="width:100%;height:auto;display:block;" onerror="this.style.display=\'none\'" />' +
+                '</a>'
+                : '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;text-decoration:none;color:#1d4ed8;font-size:0.75rem;word-break:break-all;">' +
+                '<span>🔗</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(ad.tweetUrl || "") + '</span><span style="flex-shrink:0;font-weight:bold;">開く ↗</span>' +
+                '</a>'))) +
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
           '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
           '<button type="button" class="ad-like-btn' + ((Array.isArray(ad.likes) && ad.likes.includes(clientId)) ? ' active' : '') + '" ' +
@@ -3267,9 +3289,11 @@
             ? '<button type="button" class="btn btn-outline btn-xs" style="width:auto;color:#b91c1c;border-color:#fca5a5;" onclick="cancelMyAnimeAd(\'' + safeId + '\')">取り消し</button>'
             : '') +
           '</div>' +
-          (ad.videoUrl
-            ? '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem;color:#2563eb;text-decoration:none;font-weight:bold;">Xでポストを見る ↗</a>'
-            : '') +
+          (ad.youtubeId
+            ? '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem;color:#dc2626;text-decoration:none;font-weight:bold;">YouTubeで開く ↗</a>'
+            : (ad.videoUrl
+              ? '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem;color:#2563eb;text-decoration:none;font-weight:bold;">Xでポストを見る ↗</a>'
+              : '')) +
           '</div>' +
           '</div>';
       }).join("");
@@ -3357,13 +3381,13 @@
 
       bodyEl.innerHTML =
         '<div class="replay-section-box">' +
-        '<div class="replay-sub-title">X布教広告を出す（30pt / 3時間掲載）</div>' +
+        '<div class="replay-sub-title">布教広告を出す（30pt / 3時間掲載）</div>' +
         (sysFlags.adsPaused
           ? '<div style="font-size:0.78rem;color:#b91c1c;background:#fee2e2;padding:7px;border-radius:6px;">' + ((sysFlags.adsAutoPaused && !sysFlags.adsManualPaused) ? '現在、広告枠が満員（8件）のため受付を自動停止しています。8件を下回ると自動で再開します。' : '現在、サーバー負荷・容量対策のため新規の広告受付を一時停止しています。') + '</div>'
-          : '<div style="font-size:0.74rem;color:#475569;margin-bottom:6px;">ホーム画面の部屋一覧の上に、X（Twitter）のキービジュアル・ポスト付きで3時間掲載されます（同時1人1件・最大8件）。</div>' +
+          : '<div style="font-size:0.74rem;color:#475569;margin-bottom:6px;">ホーム画面の部屋一覧の上に、X（画像・動画）やYouTube公式プレイヤー付きで3時間掲載されます（同時1人1件・最大8件）。</div>' +
           '<div class="form-row"><label>タイトル / 作品名（必須・40文字まで）</label><input type="text" id="adAnimeNameInput" maxlength="40" placeholder="例: 葬送のフリーレン" value="' + escapeHtml(adDraft.animeName || "") + '" oninput="saveAdDraft()" /></div>' +
           '<div class="form-row"><label>一言コメント（任意・80文字まで）</label><input type="text" id="adCommentInput" maxlength="80" placeholder="例: 第2期最高でした！ぜひ見てください！" value="' + escapeHtml(adDraft.comment || "") + '" oninput="saveAdDraft()" /></div>' +
-          '<div class="form-row"><label>X（Twitter）ポストURL（必須）</label><input type="text" id="adTweetUrlInput" placeholder="https://x.com/..." value="' + escapeHtml(adDraft.tweetUrl || "") + '" oninput="saveAdDraft()" /></div>' +
+          '<div class="form-row"><label>X / YouTube URL（必須）</label><input type="text" id="adTweetUrlInput" placeholder="https://x.com/... または https://youtu.be/..." value="' + escapeHtml(adDraft.tweetUrl || "") + '" oninput="saveAdDraft()" /></div>' +
           '<div style="display:flex;gap:6px;align-items:center;">' +
           '<button type="button" class="btn btn-primary btn-sm" style="flex:1;" onclick="submitAnimeAd()">30ptで広告を掲載する</button>' +
           '<button type="button" class="btn btn-outline btn-xs" style="width:auto;" onclick="clearAdDraft()">下書き消去</button>' +
@@ -3405,7 +3429,7 @@
       const comment = (document.getElementById("adCommentInput")?.value || "").trim();
       const tweetUrl = (document.getElementById("adTweetUrlInput")?.value || "").trim();
       if (!animeName || !tweetUrl) {
-        alert("タイトル / 作品名とX（Twitter）のポストURLを入力してください。");
+        alert("タイトル / 作品名とXまたはYouTubeのURLを入力してください。");
         return;
       }
       sendSafe({ action: "POST_ANIME_AD", animeName, comment, tweetUrl });
@@ -3438,7 +3462,7 @@
     }
 
     function gmDeleteAnimeAd(adId) {
-      if (!confirm("このX布教広告を削除しますか？")) return;
+      if (!confirm("この布教広告を削除しますか？")) return;
       sendSafe({ action: "GM_DELETE_ANIME_AD", adId });
       if (gmAdminCache && Array.isArray(gmAdminCache.animeAds)) {
         gmAdminCache.animeAds = gmAdminCache.animeAds.filter(a => a.adId !== adId);
@@ -4895,7 +4919,7 @@
           '</div>' +
           '</div>' +
           '<div class="replay-section-box">' +
-          '<div class="replay-sub-title">掲載中のX布教広告（' + ((gmAdminCache.animeAds || []).length) + '件）</div>' +
+          '<div class="replay-sub-title">掲載中の布教広告（' + ((gmAdminCache.animeAds || []).length) + '件）</div>' +
           (((gmAdminCache.animeAds || []).length === 0)
             ? '<div style="font-size:0.76rem;color:#64748b;">現在掲載中の広告はありません。</div>'
             : (gmAdminCache.animeAds || []).map(ad =>
@@ -4906,7 +4930,7 @@
             ).join("")) +
           '</div>' +
           '<div class="replay-section-box">' +
-          '<div class="replay-sub-title">X布教広告の履歴（' + ((gmAdminCache.animeAdHistory || []).length) + '件）</div>' +
+          '<div class="replay-sub-title">布教広告の履歴（' + ((gmAdminCache.animeAdHistory || []).length) + '件）</div>' +
           (((gmAdminCache.animeAdHistory || []).length === 0)
             ? '<div style="font-size:0.76rem;color:#64748b;">広告履歴はまだありません。</div>'
             : '<div style="max-height:220px;overflow-y:auto;">' + (gmAdminCache.animeAdHistory || []).map(h => {

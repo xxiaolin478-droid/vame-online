@@ -54,6 +54,10 @@ MAX_ACTIVE_ANIME_ADS = 8
 DAILY_PVP_POINTS = 30
 DAILY_AI_POINTS = 15
 X_STATUS_URL_RE = re.compile(r"^https?://(?:x\.com|twitter\.com)/([A-Za-z0-9_]{1,30})/status/(\d+)(?:[/?#].*)?$", re.IGNORECASE)
+YOUTUBE_URL_RE = re.compile(
+    r"^https?://(?:(?:www\.|m\.)?youtube\.com/(?:watch\?(?:[^#]*&)?v=|shorts/|live/|embed/)|youtu\.be/)([A-Za-z0-9_-]{11})(?:[/?#&].*)?$",
+    re.IGNORECASE,
+)
 GM_SECRET_KEY = os.environ.get("GM_SECRET_KEY", "").strip()
 GM_ALLOWED_IDS = {
     x.strip() for x in os.environ.get("GM_ALLOWED_IDS", "").split(",") if x.strip()
@@ -3550,7 +3554,7 @@ async def websocket_endpoint(ws: WebSocket):
                         await ws.send_text(json.dumps({
                             "type": "SHOP_RESULT",
                             "ok": True,
-                            "message": "X布教広告を取り消しました（※消費ポイントは返却されません）。",
+                            "message": "布教広告を取り消しました（※消費ポイントは返却されません）。",
                         }, ensure_ascii=False))
                     continue
 
@@ -3609,7 +3613,7 @@ async def websocket_endpoint(ws: WebSocket):
                     if not client_id:
                         continue
                     if ads_paused or ads_auto_paused:
-                        msg_p = "現在、広告枠が上限（8件）に達しているため新規受付を自動停止しています。枠が空くと自動で再開します。" if ads_auto_paused and not ads_paused else "現在、サーバー容量・負荷対策のため新規のX布教広告受付を一時停止しています。"
+                        msg_p = "現在、広告枠が上限（8件）に達しているため新規受付を自動停止しています。枠が空くと自動で再開します。" if ads_auto_paused and not ads_paused else "現在、サーバー容量・負荷対策のため新規の布教広告受付を一時停止しています。"
                         await ws.send_text(json.dumps({
                             "type": "SHOP_RESULT",
                             "ok": False,
@@ -3620,14 +3624,21 @@ async def websocket_endpoint(ws: WebSocket):
                     comment = str(data.get("comment", "")).strip()[:80]
                     tweet_url = str(data.get("tweetUrl", "")).strip()[:240]
                     m = X_STATUS_URL_RE.match(tweet_url)
+                    ym = YOUTUBE_URL_RE.match(tweet_url)
                     if not anime_name:
-                        await ws.send_text(json.dumps({"type": "SHOP_RESULT", "ok": False, "message": "アニメ名を入力してください。"}, ensure_ascii=False))
+                        await ws.send_text(json.dumps({"type": "SHOP_RESULT", "ok": False, "message": "タイトル / 作品名を入力してください。"}, ensure_ascii=False))
                         continue
-                    if not m:
-                        await ws.send_text(json.dumps({"type": "SHOP_RESULT", "ok": False, "message": "有効なX（Twitter）ポストURL（https://x.com/.../status/...）を入力してください。"}, ensure_ascii=False))
+                    if not m and not ym:
+                        await ws.send_text(json.dumps({"type": "SHOP_RESULT", "ok": False, "message": "有効なX（https://x.com/.../status/...）またはYouTube（https://youtu.be/... 等）のURLを入力してください。"}, ensure_ascii=False))
                         continue
-                    tweet_user, tweet_id = m.group(1), m.group(2)
-                    clean_url = f"https://x.com/{tweet_user}/status/{tweet_id}"
+                    if m:
+                        tweet_user, tweet_id = m.group(1), m.group(2)
+                        youtube_id = ""
+                        clean_url = f"https://x.com/{tweet_user}/status/{tweet_id}"
+                    else:
+                        tweet_user, tweet_id = "", ""
+                        youtube_id = ym.group(1)
+                        clean_url = f"https://www.youtube.com/watch?v={youtube_id}"
 
                     ads = await db.get_anime_ads()
                     if any(a.get("clientId") == client_id for a in ads):
@@ -3647,7 +3658,9 @@ async def websocket_endpoint(ws: WebSocket):
                     st["points"] = cur_pt - ANIME_AD_COST
                     await db.save_user(user_rec)
 
-                    media_info = await asyncio.to_thread(_fetch_tweet_media_sync, tweet_user, tweet_id)
+                    media_info = {"imageUrl": "", "videoUrl": ""}
+                    if tweet_user and tweet_id:
+                        media_info = await asyncio.to_thread(_fetch_tweet_media_sync, tweet_user, tweet_id)
                     now_ts = int(datetime.datetime.now(datetime.timezone.utc).timestamp())
                     ad_rec = {
                         "adId": f"ad_{''.join(random.choices(string.ascii_lowercase + string.digits, k=8))}",
@@ -3657,6 +3670,7 @@ async def websocket_endpoint(ws: WebSocket):
                         "comment": comment,
                         "tweetUrl": clean_url,
                         "tweetId": tweet_id,
+                        "youtubeId": youtube_id,
                         "imageUrl": media_info.get("imageUrl", ""),
                         "videoUrl": media_info.get("videoUrl", ""),
                         "createdAt": db.now_jst_full(),
@@ -3680,7 +3694,7 @@ async def websocket_endpoint(ws: WebSocket):
                         "type": "SHOP_RESULT",
                         "ok": True,
                         "adPosted": True,
-                        "message": f"「{anime_name}」のX布教広告を3時間掲載しました！（-{ANIME_AD_COST}pt）",
+                        "message": f"「{anime_name}」の布教広告を3時間掲載しました！（-{ANIME_AD_COST}pt）",
                     }, ensure_ascii=False))
                     continue
 
