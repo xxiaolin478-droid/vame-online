@@ -375,6 +375,12 @@ async def init_db():
                             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                         );
                     """)
+                    await cur.execute("""
+                        CREATE TABLE IF NOT EXISTS system_kv (
+                            key TEXT PRIMARY KEY,
+                            value TEXT NOT NULL
+                        );
+                    """)
             print("PostgreSQL (Neon) データベースへの接続と初期化が完了しました。")
         except Exception as e:
             print(f"PostgreSQL 接続エラー: {e}")
@@ -1683,3 +1689,35 @@ async def get_push_subscriptions_for_users(client_ids: List[str]) -> List[Dict[s
         for ep, rec in subs.items()
         if rec.get("client_id") in id_set and isinstance(rec.get("subscription"), dict)
     ]
+
+
+async def get_system_kv(key: str) -> Optional[str]:
+    if USE_POSTGRES:
+        if not pool:
+            return None
+        async with pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute("SELECT value FROM system_kv WHERE key = %s", (key,))
+                row = await cur.fetchone()
+                return row[0] if row else None
+    db_data = _load_local_json()
+    return db_data.get("system_kv", {}).get(key)
+
+
+async def set_system_kv(key: str, value: str):
+    if USE_POSTGRES:
+        if not pool:
+            return
+        async with pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    """
+                    INSERT INTO system_kv (key, value) VALUES (%s, %s)
+                    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+                    """,
+                    (key, value),
+                )
+        return
+    db_data = _load_local_json()
+    db_data.setdefault("system_kv", {})[key] = value
+    _save_local_json(db_data)

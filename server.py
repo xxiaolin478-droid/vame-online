@@ -292,6 +292,21 @@ async def background_maintenance_loop():
 @app.on_event("startup")
 async def on_startup():
     await db.init_db()
+    if WEBPUSH_ENABLED and not (os.environ.get("VAPID_PUBLIC_KEY", "").strip() and os.environ.get("VAPID_PRIVATE_KEY", "").strip()):
+        try:
+            stored_vk = await db.get_system_kv("vapid_keys")
+            if stored_vk:
+                kd = json.loads(stored_vk)
+                if kd.get("publicKey") and kd.get("privateKey"):
+                    globals()["VAPID_PUBLIC_KEY"] = kd["publicKey"].strip()
+                    globals()["VAPID_PRIVATE_KEY"] = kd["privateKey"].strip()
+            elif VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY:
+                await db.set_system_kv(
+                    "vapid_keys",
+                    json.dumps({"publicKey": VAPID_PUBLIC_KEY, "privateKey": VAPID_PRIVATE_KEY}),
+                )
+        except Exception as e:
+            print(f"VAPID鍵のDB同期エラー: {e}")
     asyncio.create_task(background_maintenance_loop())
 
 
@@ -616,15 +631,18 @@ def _send_single_web_push(sub: dict, push_payload_str: str) -> Optional[str]:
             data=push_payload_str,
             vapid_private_key=VAPID_PRIVATE_KEY,
             vapid_claims={"sub": VAPID_CLAIMS_SUB},
+            ttl=86400,
         )
         return None
     except WebPushException as ex:
         resp = getattr(ex, "response", None)
         status = getattr(resp, "status_code", None)
-        if status in (404, 410):
+        print(f"[WebPush] 送信失敗 status={status}: {ex}")
+        if status in (400, 401, 403, 404, 410):
             return "EXPIRED"
         return f"ERR:{ex}"
     except Exception as ex:
+        print(f"[WebPush] 例外: {ex}")
         return f"ERR:{ex}"
 
 
@@ -761,6 +779,7 @@ def build_public_profile_payload(user_rec: Dict[str, Any], viewer_id: str = "", 
         "equippedColor": user_rec.get("equipped_color", "gold"),
         "equippedTitles": user_rec.get("equipped_titles", []),
         "titles": user_rec.get("titles", []) if can_view_private else [],
+        "allAnimeCounts": dict(anime_counts) if viewer_is_gm else None,
         "titleCatalog": db.build_title_progress_catalog(user_rec) if is_self else None,
         "privacy": priv,
         "notifyEnabled": bool(priv.get("notify_enabled", False)) if is_self else False,
@@ -2791,7 +2810,17 @@ async def websocket_endpoint(ws: WebSocket):
                     if not target_id or not title_id:
                         continue
                     target_rec = await db.get_or_create_user(target_id)
-                    target_rec["titles"] = [t for t in target_rec["titles"] if t["id"] != title_id]
+                    removed_labels = {t.get("label", "") for t in target_rec.get("titles", []) if t.get("id") == title_id}
+                    target_rec["titles"] = [t for t in target_rec.get("titles", []) if t.get("id") != title_id]
+                    if removed_labels:
+                        eq_list = [e for e in target_rec.get("equipped_titles", []) if e.get("label") not in removed_labels]
+                        target_rec["equipped_titles"] = eq_list
+                        if eq_list:
+                            target_rec["equipped_title"] = eq_list[0].get("label", "")
+                            target_rec["equipped_color"] = eq_list[0].get("color", "gold")
+                        else:
+                            target_rec["equipped_title"] = ""
+                            target_rec["equipped_color"] = "gold"
                     await db.save_user(target_rec)
 
                     if target_id in connected_users:
@@ -2824,6 +2853,68 @@ async def websocket_endpoint(ws: WebSocket):
                         )
                     )
                     await broadcast_online_users()
+                    continue
+
+                if action == "GM_ADJUST_ANIME_COUNT" and is_gm_session:
+                    target_id = str(data.get("targetClientId", "")).strip()
+                    anime_name = str(data.get("animeName", "")).strip()[:100]
+                    if not target_id or not anime_name:
+                        continue
+                    target_rec = await db.get_or_create_user(target_id)
+                    st = target_rec.setdefault("stats", {})
+                    ac = st.setdefault("anime_counts", {})
+                    cur_val = int(ac.get(anime_name, 0))
+                    if data.get("setCount") is not None:
+                        new_val = max(0, int(data.get("setCount", 0)))
+                    else:
+                        delta = int(data.get("delta", 0))
+                        new_val = max(0, cur_val + delta)
+                    if new_val <= 0:
+                        ac.pop(anime_name, None)
+                    else:
+                        ac[anime_name] = new_val
+                    db.evaluate_auto_titles(target_rec)
+                    await db.save_user(target_rec)
+
+                    if target_id in connected_users:
+                        t_ws = connected_users[target_id].get("ws")
+                        if t_ws:
+                            try:
+                                t_fdata = await build_friends_detail_list(target_rec)
+                                await t_ws.send_text(
+                                    json.dumps(
+                                        {
+                                            "type": "MY_PROFILE_DATA",
+                                            "profile": build_public_profile_payload(target_rec, target_id, connected_users[target_id].get("is_gm", False)),
+                                            "friendsData": t_fdata,
+                                            "isGM": connected_users[target_id].get("is_gm", False),
+                                        },
+                                        ensure_ascii=False,
+                                    )
+                                )
+                            except Exception:
+                                pass
+                    await ws.send_text(
+                        json.dumps(
+                            {
+                                "type": "USER_PROFILE_MODAL",
+                                "profile": build_public_profile_payload(target_rec, client_id, is_gm_session),
+                            },
+                            ensure_ascii=False,
+                        )
+                    )
+                    continue
+
+                if action == "TEST_PUSH" and client_id:
+                    asyncio.create_task(
+                        send_web_push_to_users(
+                            [client_id],
+                            title="テスト通知",
+                            body="スマホのプッシュ通知は正常に動作しています！",
+                            tag=f"test-push-{int(time.time())}",
+                            url="/",
+                        )
+                    )
                     continue
 
                 if action == "GM_GET_ADMIN_DATA" and is_gm_session:

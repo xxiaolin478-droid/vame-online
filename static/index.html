@@ -1735,12 +1735,14 @@
         </div>
         <div class="tut-step">
           <strong>2. 判定モード（選択 / 宣言）と強制出し</strong>
-          ・<strong>選択モード</strong>：2人の同話共演アニメ候補が一覧表示されるので、その中から1つ選んで出します。データに未登録の作品で出したいときは <code>[a]</code> キーまたは「未登録作品として強制出し」が使えます。<br>
+          ・<strong>選択モード</strong>：2人の同話共演アニメ候補が一覧表示されるので、その中から1つ選んで出します。データに未登録の作品で出したいときは <code>[a]</code>
+          キーまたは「未登録作品として強制出し」が使えます。<br>
           ・<strong>宣言モード</strong>：候補は出ず、作品名を自分で入力して宣言します（入力補完あり）。宣言の妥当性はルーム内のプレイヤーや審判が確認します。
         </div>
         <div class="tut-step">
           <strong>3. キーボード操作＆対戦ログのいいね</strong>
-          ・<code>[1]〜[9]</code> で手札・場・アニメ候補を選択、<code>[0]</code> でスキップ、<code>[a]</code> で強制出し、<code>[Esc]</code> で選択解除ができます。<br>
+          ・<code>[1]〜[9]</code> で手札・場・アニメ候補を選択、<code>[0]</code> でスキップ、<code>[a]</code> で強制出し、<code>[Esc]</code>
+          で選択解除ができます。<br>
           ・対戦ログにある他のプレイヤーの行動には <strong>👍 いいね</strong> を送れます（1試合あたり通常10回・エンドレス50回まで）。いいねされるとリアルタイム通知が届き、関連実績も解放されます。
         </div>
         <div class="tut-step">
@@ -1752,7 +1754,8 @@
         <div class="tut-step">
           <strong>5. 切断対策・チャット・音声通話・引き継ぎ</strong>
           ・対戦中に1分間応答が途切れるとゴーストAIが代打ちを引き継ぎ、さらに3分間応答がない場合は自動退室します。再接続すれば操作を取り戻せます。<br>
-          ・ロビー全体チャットは24時間で自動削除されます。<code>@名前</code> でメンション、宛先選択で内緒チャット、<code>@GM 内容</code> でGM連絡、メッセージ下の <code>😊+</code> で絵文字リアクションができます。ルーム内では音声通話も利用可能です。<br>
+          ・ロビー全体チャットは24時間で自動削除されます。<code>@名前</code> でメンション、宛先選択で内緒チャット、<code>@GM 内容</code> でGM連絡、メッセージ下の
+          <code>😊+</code> で絵文字リアクションができます。ルーム内では音声通話も利用可能です。<br>
           ・端末変更やブラウザデータ消去に備え、「プロフィール・戦績・設定」に表示される<strong>IDと引き継ぎコード（8桁）</strong>を控えておくと、いつでもアカウントを復元できます。
         </div>
         <button type="button" class="btn btn-primary btn-sm" onclick="closeTutorialModal()">閉じる</button>
@@ -1836,8 +1839,7 @@
               <input type="file" accept="image/*" multiple class="hidden"
                 onchange="sendChatPhotos(event, 'homeChatTargetSelect')" />
             </label>
-            <textarea id="homeChatInput" rows="1" placeholder="メッセージを入力..."
-              oninput="handleChatInput('homeChatInput')"
+            <textarea id="homeChatInput" rows="1" placeholder="メッセージを入力..." oninput="handleChatInput('homeChatInput')"
               onkeydown="handleChatKeydown(event, 'homeChatInput', 'homeChatTargetSelect')"></textarea>
             <button type="button" class="btn btn-primary btn-sm" style="width:auto;"
               onclick="sendChat('homeChatInput', 'homeChatTargetSelect')">送信</button>
@@ -1863,8 +1865,8 @@
 
           <div class="form-row">
             <label>AI人数（0〜10人）</label>
-            <input type="number" id="aiCountInput" value="0" min="0" max="10"
-              oninput="renderAiConfigs(false)" onchange="renderAiConfigs(false)" />
+            <input type="number" id="aiCountInput" value="0" min="0" max="10" oninput="renderAiConfigs(false)"
+              onchange="renderAiConfigs(false)" />
           </div>
           <div id="aiConfigContainer"></div>
 
@@ -1924,18 +1926,24 @@
 
             <!-- お気に入り＆共有コード（コンパクト統合） -->
             <div class="sub-panel" style="padding:7px 9px;">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;flex-wrap:wrap;">
+              <div
+                style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;flex-wrap:wrap;">
                 <span class="sub-panel-title" style="margin:0;">デッキ保存・共有</span>
-                <span id="homeDeckConnectivityPreview" style="font-size:0.72rem;color:#1e40af;background:#eff6ff;padding:2px 6px;border-radius:4px;">平均接続: 計算中...</span>
+                <span id="homeDeckConnectivityPreview"
+                  style="font-size:0.72rem;color:#1e40af;background:#eff6ff;padding:2px 6px;border-radius:4px;">平均接続:
+                  計算中...</span>
               </div>
               <div class="inline-add-row" style="margin-bottom:5px;">
                 <input type="text" id="favDeckTitleInput" placeholder="お気に入り名で保存..." maxlength="30" />
                 <button type="button" class="btn btn-outline btn-xs" onclick="saveCurrentAsFavoriteDeck()">保存</button>
               </div>
-              <div id="favoriteDecksQuickList" style="display:flex;flex-direction:column;gap:3px;margin-bottom:5px;"></div>
+              <div id="favoriteDecksQuickList" style="display:flex;flex-direction:column;gap:3px;margin-bottom:5px;">
+              </div>
               <div class="inline-add-row">
-                <button type="button" class="btn btn-outline btn-xs" onclick="exportDeckShareCode(false)" style="white-space:nowrap;">コード発行</button>
-                <input type="text" id="importDeckCodeInput" placeholder="VADECK:... を貼付" onkeydown="if(event.key==='Enter'){event.preventDefault();importDeckShareCode(false);}" />
+                <button type="button" class="btn btn-outline btn-xs" onclick="exportDeckShareCode(false)"
+                  style="white-space:nowrap;">コード発行</button>
+                <input type="text" id="importDeckCodeInput" placeholder="VADECK:... を貼付"
+                  onkeydown="if(event.key==='Enter'){event.preventDefault();importDeckShareCode(false);}" />
                 <button type="button" class="btn btn-outline btn-xs" onclick="importDeckShareCode(false)">読込</button>
               </div>
             </div>
@@ -1946,18 +1954,22 @@
                   id="maxActorSpan">0</span>枚）<span id="deck200HintSpan" style="font-size:0.72rem;"></span></label>
               <div class="actor-selector-box" style="padding:7px;">
                 <details class="sub-panel" style="padding:5px 8px;margin-bottom:6px;">
-                  <summary style="font-size:0.77rem;font-weight:bold;cursor:pointer;color:#334155;">＋ 一時カード・一括コピペ追加</summary>
+                  <summary style="font-size:0.77rem;font-weight:bold;cursor:pointer;color:#334155;">＋ 一時カード・一括コピペ追加
+                  </summary>
                   <div style="margin-top:6px;">
                     <div class="inline-add-row" style="margin-bottom:5px;">
                       <input type="text" id="customActorInput" placeholder="一時カード名を追加..."
                         onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomActorFromInput();}" />
-                      <button type="button" class="btn btn-outline btn-xs" onclick="addCustomActorFromInput()">追加</button>
+                      <button type="button" class="btn btn-outline btn-xs"
+                        onclick="addCustomActorFromInput()">追加</button>
                     </div>
                     <div class="custom-chip-list" id="customActorChipList" style="margin-bottom:5px;"></div>
                     <textarea id="pasteActorsTextarea" rows="2" placeholder="改行区切りで一括入力..."></textarea>
                     <div style="display:flex; gap:5px; margin-top:4px;">
-                      <button type="button" class="btn btn-outline btn-xs" onclick="applyPastedActors(false)">選択に追加</button>
-                      <button type="button" class="btn btn-outline btn-xs" onclick="applyPastedActors(true)">リストのみに置換</button>
+                      <button type="button" class="btn btn-outline btn-xs"
+                        onclick="applyPastedActors(false)">選択に追加</button>
+                      <button type="button" class="btn btn-outline btn-xs"
+                        onclick="applyPastedActors(true)">リストのみに置換</button>
                     </div>
                   </div>
                 </details>
@@ -1991,7 +2003,11 @@
         <div class="card-box">
           <h2>公開中の部屋（<span id="roomCountSpan">0</span>部屋）</h2>
           <p class="alert-msg" id="homeError" style="margin-bottom:6px;"></p>
-          <div id="roomListContainer"><div style="text-align:center;padding:22px 12px;color:var(--muted);background:#f8fafc;border:1px dashed var(--border);border-radius:6px;font-size:0.83rem;">公開中の部屋を読み込み中...</div></div>
+          <div id="roomListContainer">
+            <div
+              style="text-align:center;padding:22px 12px;color:var(--muted);background:#f8fafc;border:1px dashed var(--border);border-radius:6px;font-size:0.83rem;">
+              公開中の部屋を読み込み中...</div>
+          </div>
         </div>
       </div>
 
@@ -2091,8 +2107,10 @@
       <div id="gmInGameControlBox" class="gm-box hidden" style="margin-top:0; margin-bottom:9px;">
         <div style="font-weight:bold; font-size:0.81rem; color:#92400e; margin-bottom:5px;">GM盤面操作</div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-outline btn-xs" onclick="gmRoomControl('FORCE_SKIP_TURN')">手番強制スキップ</button>
-          <button type="button" class="btn btn-outline btn-xs" onclick="gmRoomControl('SHUFFLE_FIELD')">場の3枚をシャッフル</button>
+          <button type="button" class="btn btn-outline btn-xs"
+            onclick="gmRoomControl('FORCE_SKIP_TURN')">手番強制スキップ</button>
+          <button type="button" class="btn btn-outline btn-xs"
+            onclick="gmRoomControl('SHUFFLE_FIELD')">場の3枚をシャッフル</button>
           <button type="button" class="btn btn-outline btn-xs" onclick="gmPromptSetFieldCard()">場のカード指定変更</button>
         </div>
       </div>
@@ -2226,14 +2244,20 @@
 
             <!-- 次戦設定お気に入り＆共有コード（コンパクト統合） -->
             <div class="sub-panel" style="padding:7px 9px;">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;flex-wrap:wrap;">
+              <div
+                style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;flex-wrap:wrap;">
                 <span class="sub-panel-title" style="margin:0;">デッキ読込・共有</span>
-                <span id="rmDeckConnectivityPreview" style="font-size:0.72rem;color:#1e40af;background:#eff6ff;padding:2px 6px;border-radius:4px;">平均接続: 計算中...</span>
+                <span id="rmDeckConnectivityPreview"
+                  style="font-size:0.72rem;color:#1e40af;background:#eff6ff;padding:2px 6px;border-radius:4px;">平均接続:
+                  計算中...</span>
               </div>
-              <div id="rmFavoriteDecksQuickList" style="display:flex;flex-direction:column;gap:3px;margin-bottom:5px;"></div>
+              <div id="rmFavoriteDecksQuickList" style="display:flex;flex-direction:column;gap:3px;margin-bottom:5px;">
+              </div>
               <div class="inline-add-row">
-                <button type="button" class="btn btn-outline btn-xs" onclick="exportDeckShareCode(true)" style="white-space:nowrap;">コード発行</button>
-                <input type="text" id="rmImportDeckCodeInput" placeholder="VADECK:... を貼付" onkeydown="if(event.key==='Enter'){event.preventDefault();importDeckShareCode(true);}" />
+                <button type="button" class="btn btn-outline btn-xs" onclick="exportDeckShareCode(true)"
+                  style="white-space:nowrap;">コード発行</button>
+                <input type="text" id="rmImportDeckCodeInput" placeholder="VADECK:... を貼付"
+                  onkeydown="if(event.key==='Enter'){event.preventDefault();importDeckShareCode(true);}" />
                 <button type="button" class="btn btn-outline btn-xs" onclick="importDeckShareCode(true)">読込</button>
               </div>
             </div>
@@ -2243,18 +2267,22 @@
                   id="rmMaxActorSpan">0</span>枚）</label>
               <div class="actor-selector-box" style="padding:7px;">
                 <details class="sub-panel" style="padding:5px 8px;margin-bottom:6px;">
-                  <summary style="font-size:0.77rem;font-weight:bold;cursor:pointer;color:#334155;">＋ 一時カード・一括コピペ追加</summary>
+                  <summary style="font-size:0.77rem;font-weight:bold;cursor:pointer;color:#334155;">＋ 一時カード・一括コピペ追加
+                  </summary>
                   <div style="margin-top:6px;">
                     <div class="inline-add-row" style="margin-bottom:5px;">
                       <input type="text" id="rmCustomActorInput" placeholder="一時カード名を追加..."
                         onkeydown="if(event.key==='Enter'){event.preventDefault();addRmCustomActorFromInput();}" />
-                      <button type="button" class="btn btn-outline btn-xs" onclick="addRmCustomActorFromInput()">追加</button>
+                      <button type="button" class="btn btn-outline btn-xs"
+                        onclick="addRmCustomActorFromInput()">追加</button>
                     </div>
                     <div class="custom-chip-list" id="rmCustomActorChipList" style="margin-bottom:5px;"></div>
                     <textarea id="rmPasteActorsTextarea" rows="2" placeholder="改行区切りで一括入力..."></textarea>
                     <div style="display:flex; gap:5px; margin-top:4px;">
-                      <button type="button" class="btn btn-outline btn-xs" onclick="applyRmPastedActors(false)">選択に追加</button>
-                      <button type="button" class="btn btn-outline btn-xs" onclick="applyRmPastedActors(true)">リストのみに置換</button>
+                      <button type="button" class="btn btn-outline btn-xs"
+                        onclick="applyRmPastedActors(false)">選択に追加</button>
+                      <button type="button" class="btn btn-outline btn-xs"
+                        onclick="applyRmPastedActors(true)">リストのみに置換</button>
                     </div>
                   </div>
                 </details>
@@ -2286,7 +2314,8 @@
     </div>
   </main>
 
-  <div id="voiceAudioContainer" style="position:absolute;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;"></div>
+  <div id="voiceAudioContainer"
+    style="position:absolute;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;"></div>
 
   <script>
     const DEFAULT_AVATAR = "data:image/svg+xml;utf8," + encodeURIComponent(
@@ -2922,7 +2951,7 @@
             const stream = new Blob([payload]).stream().pipeThrough(new CompressionStream(fmt));
             const buf = await new Response(stream).arrayBuffer();
             return prefix + _bytesToBase64(new Uint8Array(buf));
-          } catch (_) {}
+          } catch (_) { }
         }
       }
       const utf8Bytes = new TextEncoder().encode(payload);
@@ -3736,11 +3765,44 @@
           '</div></div>';
       }
 
+      if (isSelf) {
+        html += '<div style="margin-bottom:8px;display:flex;justify-content:flex-end;">' +
+          '<button type="button" class="btn btn-outline btn-xs" onclick="sendTestWebPush()">スマホ通知テスト送信</button>' +
+          '</div>';
+      }
+
       if (isGM) {
         const muteLabel = prof.isMuted ? "ミュート解除" : "チャットミュート";
         const banLabel = prof.isBanned ? "アクセス制限解除" : "アクセス制限(BAN)";
+        const allTitles = Array.isArray(prof.titles) ? prof.titles : [];
+        const revocableTitles = allTitles.filter(t => t.category === "event" || t.category === "gm" || String(t.id || "").startsWith("ev_") || String(t.id || "").startsWith("gm_"));
+        const revokeListHtml = revocableTitles.length > 0
+          ? revocableTitles.map(t =>
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 6px;background:#fff;border:1px solid #fde68a;border-radius:4px;">' +
+            '<span>' + renderTitleBadge(t.label, t.color || "gold") + ' <span style="font-size:0.7rem;color:#78350f;">(' + escapeHtml(t.category || "") + ')</span></span>' +
+            '<button type="button" class="btn btn-danger btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" data-tid="' + escapeHtml(t.id) + '" onclick="gmRevokeTitle(this.dataset.uid, this.dataset.tid)">剥奪</button>' +
+            '</div>'
+          ).join("")
+          : '<div style="font-size:0.74rem;color:#92400e;">イベント・GM授与の称号はありません</div>';
+
+        const acMap = prof.allAnimeCounts || {};
+        const acEntries = Object.entries(acMap).sort((a, b) => b[1] - a[1]);
+        const acRowsHtml = acEntries.length > 0
+          ? acEntries.slice(0, 40).map(([aName, cnt]) =>
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:5px;padding:3px 6px;background:#fff;border:1px solid #fde68a;border-radius:4px;font-size:0.76rem;">' +
+            '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>' + escapeHtml(aName) + '</strong> (' + cnt + '回)</span>' +
+            '<span style="display:flex;gap:3px;flex-shrink:0;">' +
+            '<button type="button" class="btn btn-outline btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" data-anime="' + escapeHtml(aName) + '" onclick="gmAdjustAnimeCount(this.dataset.uid, this.dataset.anime, -1, null)">-1</button>' +
+            '<button type="button" class="btn btn-outline btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" data-anime="' + escapeHtml(aName) + '" onclick="gmAdjustAnimeCount(this.dataset.uid, this.dataset.anime, 1, null)">+1</button>' +
+            '<button type="button" class="btn btn-danger btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" data-anime="' + escapeHtml(aName) + '" onclick="gmAdjustAnimeCount(this.dataset.uid, this.dataset.anime, 0, 0)">0</button>' +
+            '</span></div>'
+          ).join("")
+          : '<div style="font-size:0.74rem;color:#92400e;">まだアニメ宣言履歴がありません</div>';
+
+        const animeOptHtml = (allAnimesMaster || []).slice(0, 500).map(a => '<option value="' + escapeHtml(a) + '"></option>').join("");
+
         html += '<div class="gm-box">' +
-          '<div style="font-weight:bold;font-size:0.84rem;color:#92400e;margin-bottom:6px;">GM権限：称号授与・モデレーション</div>' +
+          '<div style="font-weight:bold;font-size:0.84rem;color:#92400e;margin-bottom:6px;">GM権限：称号授与・剥奪・アニメ回数調整・モデレーション</div>' +
           '<div class="inline-add-row" style="margin-bottom:6px;">' +
           '<input type="text" id="gmGrantTitleLabel" placeholder="授与する称号名を入力" maxlength="24" />' +
           '<select id="gmGrantTitleColor" style="width:auto;">' +
@@ -3752,8 +3814,24 @@
           '</select>' +
           '<button type="button" class="btn btn-accent btn-xs" style="width:auto;" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmGrantTitle(this.dataset.uid)">授与</button>' +
           '</div>' +
+          '<div style="margin-bottom:8px;">' +
+          '<div style="font-size:0.75rem;font-weight:bold;color:#78350f;margin-bottom:3px;">保有イベント・特別称号（剥奪可能）</div>' +
+          '<div style="display:flex;flex-direction:column;gap:3px;max-height:110px;overflow-y:auto;">' + revokeListHtml + '</div>' +
+          '</div>' +
+          '<div style="margin-bottom:8px;border-top:1px solid #fde68a;padding-top:6px;">' +
+          '<div style="font-size:0.75rem;font-weight:bold;color:#78350f;margin-bottom:4px;">アニメ使用回数の増減（現在 ' + acEntries.length + '作品）</div>' +
+          '<div class="inline-add-row" style="margin-bottom:5px;">' +
+          '<input type="text" id="gmAnimeAdjName" list="gmAnimeDatalist" placeholder="アニメ名を入力..." />' +
+          '<datalist id="gmAnimeDatalist">' + animeOptHtml + '</datalist>' +
+          '<input type="number" id="gmAnimeAdjVal" value="1" min="0" max="9999" style="width:66px;" />' +
+          '<button type="button" class="btn btn-outline btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmAdjustAnimeFromInput(this.dataset.uid, \'add\')">+加算</button>' +
+          '<button type="button" class="btn btn-outline btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmAdjustAnimeFromInput(this.dataset.uid, \'sub\')">-減算</button>' +
+          '<button type="button" class="btn btn-accent btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmAdjustAnimeFromInput(this.dataset.uid, \'set\')">設定</button>' +
+          '</div>' +
+          '<div style="display:flex;flex-direction:column;gap:3px;max-height:130px;overflow-y:auto;">' + acRowsHtml + '</div>' +
+          '</div>' +
           (!isSelf
-            ? '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+            ? '<div style="display:flex;gap:6px;flex-wrap:wrap;border-top:1px solid #fde68a;padding-top:6px;">' +
             '<button type="button" class="btn btn-outline btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmTogglePenalty(this.dataset.uid, \'mute\')">' + muteLabel + '</button>' +
             '<button type="button" class="btn btn-danger btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmTogglePenalty(this.dataset.uid, \'ban\')">' + banLabel + '</button>' +
             '<button type="button" class="btn btn-outline btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmKickUser(this.dataset.uid)">部屋から強制キック</button>' +
@@ -3842,6 +3920,37 @@
         targetClientId,
         titleId
       });
+    }
+
+    function gmAdjustAnimeCount(targetClientId, animeName, delta, setCount) {
+      if (!targetClientId || !animeName) return;
+      sendSafe({
+        action: "GM_ADJUST_ANIME_COUNT",
+        targetClientId,
+        animeName,
+        delta,
+        setCount
+      });
+    }
+
+    function gmAdjustAnimeFromInput(targetClientId, mode) {
+      const animeName = (document.getElementById("gmAnimeAdjName").value || "").trim();
+      const val = parseInt(document.getElementById("gmAnimeAdjVal").value, 10);
+      if (!animeName) {
+        alert("アニメ名を入力してください。");
+        return;
+      }
+      if (isNaN(val) || val < 0) {
+        alert("0以上の数値を入力してください。");
+        return;
+      }
+      if (mode === "set") {
+        gmAdjustAnimeCount(targetClientId, animeName, 0, val);
+      } else if (mode === "sub") {
+        gmAdjustAnimeCount(targetClientId, animeName, -val, null);
+      } else {
+        gmAdjustAnimeCount(targetClientId, animeName, val, null);
+      }
     }
 
     function gmTogglePenalty(targetClientId, penaltyType) {
@@ -4428,20 +4537,38 @@
       }
     }
 
+    function _uint8ArraysEqual(a, b) {
+      if (!a || !b || a.length !== b.length) return false;
+      for (let i = 0; i < a.length; i++) {
+        if (a[i] !== b[i]) return false;
+      }
+      return true;
+    }
+
     async function subscribeWebPush() {
       try {
-        const reg = await initServiceWorker();
+        await initServiceWorker();
+        if (!("serviceWorker" in navigator)) return;
+        const reg = await navigator.serviceWorker.ready;
         if (!reg || !reg.pushManager) return;
         const resp = await fetch("/api/push/vapid-public-key");
         if (!resp.ok) return;
         const cfg = await resp.json();
         if (!cfg.enabled || !cfg.publicKey) return;
 
+        const expectedKey = urlBase64ToUint8Array(cfg.publicKey);
         let sub = await reg.pushManager.getSubscription();
+        if (sub && sub.options && sub.options.applicationServerKey) {
+          const curKey = new Uint8Array(sub.options.applicationServerKey);
+          if (!_uint8ArraysEqual(curKey, expectedKey)) {
+            await sub.unsubscribe();
+            sub = null;
+          }
+        }
         if (!sub) {
           sub = await reg.pushManager.subscribe({
             userVisibleOnly: true,
-            applicationServerKey: urlBase64ToUint8Array(cfg.publicKey)
+            applicationServerKey: expectedKey
           });
         }
         if (sub && ws && ws.readyState === WebSocket.OPEN) {
@@ -4450,7 +4577,19 @@
             subscription: sub.toJSON()
           }));
         }
-      } catch (e) { }
+      } catch (e) {
+        console.warn("WebPush subscribe error:", e);
+      }
+    }
+
+    async function sendTestWebPush() {
+      if (!desktopNotifEnabled || !("Notification" in window) || Notification.permission !== "granted") {
+        alert("先に右上の「通知ON」を有効にしてください。");
+        return;
+      }
+      await subscribeWebPush();
+      sendSafe({ action: "TEST_PUSH" });
+      alert("テスト通知を送信しました（数秒後にスマホへ届きます）。");
     }
 
     async function unsubscribeWebPush() {
@@ -5604,8 +5743,8 @@
           const pickerOpen = (openReactionPickerKey === (boxId + ":" + m.msgId));
           const pickerHtml = pickerOpen
             ? '<div class="chat-react-picker">' + CHAT_REACTION_EMOJIS.map(em =>
-                '<button type="button" class="chat-react-choice" data-mid="' + escapeHtml(m.msgId) + '" data-emoji="' + escapeHtml(em) + '" data-global="' + isGlobalBox + '" onclick="sendChatReaction(this.dataset.mid, this.dataset.emoji, this.dataset.global)">' + em + '</button>'
-              ).join("") + '</div>'
+              '<button type="button" class="chat-react-choice" data-mid="' + escapeHtml(m.msgId) + '" data-emoji="' + escapeHtml(em) + '" data-global="' + isGlobalBox + '" onclick="sendChatReaction(this.dataset.mid, this.dataset.emoji, this.dataset.global)">' + em + '</button>'
+            ).join("") + '</div>'
             : "";
           reactionsHtml = '<div class="chat-reactions-row">' + pills +
             '<button type="button" class="chat-react-add-btn" title="リアクションを追加" data-box="' + escapeHtml(boxId) + '" data-mid="' + escapeHtml(m.msgId) + '" onclick="toggleReactionPicker(this.dataset.box, this.dataset.mid)">😊+</button>' +
@@ -6056,8 +6195,8 @@
       if (document.visibilityState === "visible") {
         if (!ws || ws.readyState !== WebSocket.OPEN) {
           initServiceWorker();
-    updateNotifToggleBtn();
-    connectWebSocket();
+          updateNotifToggleBtn();
+          connectWebSocket();
         } else if (activeRoomId) {
           ws.send(JSON.stringify({
             action: "RECONNECT",
