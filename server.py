@@ -2063,40 +2063,59 @@ def gen_room_id() -> str:
             return rid
 
 
+def _pick_mp4_from_fx_video(v: dict) -> str:
+    variants = v.get("variants") or []
+    mp4s = [
+        vr for vr in variants
+        if isinstance(vr, dict) and (vr.get("content_type") == "video/mp4" or ".mp4" in str(vr.get("url", "")))
+        and vr.get("url")
+    ]
+    if mp4s:
+        mp4s.sort(key=lambda x: int(x.get("bitrate") or 0), reverse=True)
+        return str(mp4s[0]["url"])[:500]
+    if v.get("url"):
+        return str(v["url"])[:500]
+    return ""
+
+
 def _fetch_tweet_media_sync(tweet_user: str, tweet_id: str) -> Dict[str, str]:
     headers = {"User-Agent": "Mozilla/5.0 (compatible; SeiyuCardOnline/1.0)"}
     result = {"imageUrl": "", "videoUrl": ""}
-    # 1. Try FxTwitter API
+    # 1. Try FxTwitter API (strictly prioritize 1st media item)
     try:
         req = urllib.request.Request(f"https://api.fxtwitter.com/{tweet_user}/status/{tweet_id}", headers=headers)
         with urllib.request.urlopen(req, timeout=5) as resp:
             data = json.loads(resp.read().decode("utf-8", errors="ignore"))
             tw = data.get("tweet") or {}
             media = tw.get("media") or {}
-            videos = media.get("videos") or []
-            if videos and isinstance(videos[0], dict):
-                v0 = videos[0]
-                if v0.get("url"):
-                    result["videoUrl"] = str(v0["url"])[:500]
-                if v0.get("thumbnail_url"):
-                    result["imageUrl"] = str(v0["thumbnail_url"])[:500]
-                if result["videoUrl"] or result["imageUrl"]:
+            all_m = media.get("all") or []
+            if all_m and isinstance(all_m[0], dict):
+                first = all_m[0]
+                if first.get("type") == "photo" and first.get("url"):
+                    result["imageUrl"] = str(first["url"])[:500]
                     return result
+                if first.get("type") in ("video", "gif"):
+                    vurl = _pick_mp4_from_fx_video(first)
+                    if vurl:
+                        result["videoUrl"] = vurl
+                    if first.get("thumbnail_url"):
+                        result["imageUrl"] = str(first["thumbnail_url"])[:500]
+                    if result["videoUrl"] or result["imageUrl"]:
+                        return result
             photos = media.get("photos") or []
             if photos and isinstance(photos[0], dict) and photos[0].get("url"):
                 result["imageUrl"] = str(photos[0]["url"])[:500]
                 return result
-            all_m = media.get("all") or []
-            for item in all_m:
-                if isinstance(item, dict):
-                    if item.get("type") in ("video", "gif") and item.get("url"):
-                        result["videoUrl"] = str(item["url"])[:500]
-                        result["imageUrl"] = str(item.get("thumbnail_url") or "")[:500]
-                        return result
-                    u = item.get("url") or item.get("thumbnail_url")
-                    if u:
-                        result["imageUrl"] = str(u)[:500]
-                        return result
+            videos = media.get("videos") or []
+            if videos and isinstance(videos[0], dict):
+                v0 = videos[0]
+                vurl = _pick_mp4_from_fx_video(v0)
+                if vurl:
+                    result["videoUrl"] = vurl
+                if v0.get("thumbnail_url"):
+                    result["imageUrl"] = str(v0["thumbnail_url"])[:500]
+                if result["videoUrl"] or result["imageUrl"]:
+                    return result
     except Exception:
         pass
     # 2. Fallback: Twitter syndication API
@@ -2104,6 +2123,13 @@ def _fetch_tweet_media_sync(tweet_user: str, tweet_id: str) -> Dict[str, str]:
         req2 = urllib.request.Request(f"https://cdn.syndication.twimg.com/tweet-result?id={tweet_id}&token=x", headers=headers)
         with urllib.request.urlopen(req2, timeout=5) as resp2:
             data2 = json.loads(resp2.read().decode("utf-8", errors="ignore"))
+            for key in ("photos", "mediaDetails"):
+                arr = data2.get(key) or []
+                if arr and isinstance(arr[0], dict) and arr[0].get("type", "photo") == "photo":
+                    u = arr[0].get("media_url_https") or arr[0].get("url")
+                    if u:
+                        result["imageUrl"] = str(u)[:500]
+                        return result
             vid = data2.get("video") or {}
             if isinstance(vid, dict) and vid.get("variants"):
                 mp4s = [v for v in vid["variants"] if isinstance(v, dict) and v.get("type") == "video/mp4" and v.get("src")]
@@ -2113,13 +2139,6 @@ def _fetch_tweet_media_sync(tweet_user: str, tweet_id: str) -> Dict[str, str]:
                     result["imageUrl"] = str(vid["poster"])[:500]
                 if result["videoUrl"] or result["imageUrl"]:
                     return result
-            for key in ("mediaDetails", "photos"):
-                arr = data2.get(key) or []
-                if arr and isinstance(arr[0], dict):
-                    u = arr[0].get("media_url_https") or arr[0].get("url")
-                    if u:
-                        result["imageUrl"] = str(u)[:500]
-                        return result
     except Exception:
         pass
     return result
@@ -3410,7 +3429,7 @@ async def websocket_endpoint(ws: WebSocket):
                         await ws.send_text(json.dumps({
                             "type": "SHOP_RESULT",
                             "ok": True,
-                            "message": "推しアニメ広告を取り消しました（※消費ポイントは返却されません）。",
+                            "message": "X布教広告を取り消しました（※消費ポイントは返却されません）。",
                         }, ensure_ascii=False))
                     continue
 
@@ -3469,7 +3488,7 @@ async def websocket_endpoint(ws: WebSocket):
                     if not client_id:
                         continue
                     if ads_paused or ads_auto_paused:
-                        msg_p = "現在、広告枠が上限（8件）に達しているため新規受付を自動停止しています。枠が空くと自動で再開します。" if ads_auto_paused and not ads_paused else "現在、サーバー容量・負荷対策のため新規の推しアニメ広告受付を一時停止しています。"
+                        msg_p = "現在、広告枠が上限（8件）に達しているため新規受付を自動停止しています。枠が空くと自動で再開します。" if ads_auto_paused and not ads_paused else "現在、サーバー容量・負荷対策のため新規のX布教広告受付を一時停止しています。"
                         await ws.send_text(json.dumps({
                             "type": "SHOP_RESULT",
                             "ok": False,
@@ -3540,7 +3559,7 @@ async def websocket_endpoint(ws: WebSocket):
                         "type": "SHOP_RESULT",
                         "ok": True,
                         "adPosted": True,
-                        "message": f"「{anime_name}」の推しアニメ広告を3時間掲載しました！（-{ANIME_AD_COST}pt）",
+                        "message": f"「{anime_name}」のX布教広告を3時間掲載しました！（-{ANIME_AD_COST}pt）",
                     }, ensure_ascii=False))
                     continue
 
