@@ -1605,7 +1605,7 @@ class GameRoom:
         self.acted_in_round = False
         self.last_changed_field_idx = None
 
-        start_hand = max(1, min(int(self.settings.get("startHandSize", 5)), 5 if endless else 20))
+        start_hand = max(1, min(int(self.settings.get("startHandSize", 5)), 5 if self.settings.get("endlessMode", False) else 20))
         for p in self.players:
             p["hand"] = [c for _ in range(start_hand) if (c := self.draw_card())]
 
