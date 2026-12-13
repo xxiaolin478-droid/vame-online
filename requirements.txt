@@ -3,3 +3,6 @@ uvicorn[standard]
 openpyxl
 websockets
 psycopg[binary,pool]
+pywebpush
+py-vapid
+cryptography
