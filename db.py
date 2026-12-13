@@ -119,7 +119,19 @@ LIKES_RECEIVED_TIERS = [
 MAX_LOGIN_DAYS = 365
 MAX_FRIENDS = 100
 MAX_FAVORITE_DECKS = 5
+MAX_EXTRA_DECK_SLOTS = 10
 MAX_PENDING_NOTIFICATIONS = 30
+
+
+def get_max_favorite_decks(user: Optional[Dict[str, Any]]) -> int:
+    if not user:
+        return MAX_FAVORITE_DECKS
+    st = user.get("stats", {}) or {}
+    try:
+        extra = max(0, min(MAX_EXTRA_DECK_SLOTS, int(st.get("extra_deck_slots", 0) or 0)))
+    except Exception:
+        extra = 0
+    return MAX_FAVORITE_DECKS + extra
 
 
 def now_jst_full() -> str:
@@ -199,6 +211,16 @@ def default_user_record(client_id: str, name: str = "") -> Dict[str, Any]:
             "keep_one_count": 0,
             "anime_counts": {},
             "actor_counts": {},
+            "points": 0,
+            "extra_deck_slots": 0,
+            "unlocked_reactions": [],
+            "daily_mission": {
+                "date": "",
+                "ai_cleared": False,
+                "pvp_cleared": False,
+                "points_earned": 0,
+                "cleared_actors": [],
+            },
         },
     }
 
@@ -450,7 +472,7 @@ def _merge_user_defaults(row_dict: Dict[str, Any]) -> Dict[str, Any]:
     base["friend_requests_in"] = list(dict.fromkeys(row_dict.get("friend_requests_in") or []))
     base["friend_requests_out"] = list(dict.fromkeys(row_dict.get("friend_requests_out") or []))
     base["pending_notifications"] = (row_dict.get("pending_notifications") or [])[-MAX_PENDING_NOTIFICATIONS:]
-    base["favorite_decks"] = (row_dict.get("favorite_decks") or [])[:MAX_FAVORITE_DECKS]
+    raw_fav_decks = row_dict.get("favorite_decks") or []
 
     base["login_count"] = int(row_dict.get("login_count") or 0)
     base["login_days"] = min(MAX_LOGIN_DAYS, int(row_dict.get("login_days") or 0))
@@ -465,6 +487,7 @@ def _merge_user_defaults(row_dict: Dict[str, Any]) -> Dict[str, Any]:
         if k not in st:
             st[k] = v
     base["stats"] = st
+    base["favorite_decks"] = raw_fav_decks[: get_max_favorite_decks(base)]
     return base
 
 
@@ -675,7 +698,7 @@ async def save_user(user: Dict[str, Any]):
                         json.dumps(user.get("privacy", {}), ensure_ascii=False),
                         f_json,
                         notifs_json,
-                        json.dumps(user.get("favorite_decks", [])[:MAX_FAVORITE_DECKS], ensure_ascii=False),
+                        json.dumps(user.get("favorite_decks", [])[: get_max_favorite_decks(user)], ensure_ascii=False),
                         json.dumps(user.get("titles", []), ensure_ascii=False),
                         json.dumps(user.get("stats", {}), ensure_ascii=False),
                         int(user.get("login_count", 0)),
@@ -1721,3 +1744,51 @@ async def set_system_kv(key: str, value: str):
     db_data = _load_local_json()
     db_data.setdefault("system_kv", {})[key] = value
     _save_local_json(db_data)
+
+async def get_system_config() -> Dict[str, Any]:
+    raw = await get_system_kv("system_config")
+    default_cfg = {
+        "point_multiplier": 1.0,
+        "point_event_label": "",
+        "ads_paused": False,
+    }
+    if not raw:
+        return default_cfg
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict):
+            mult = float(parsed.get("point_multiplier", 1.0) or 1.0)
+            mult = max(0.5, min(10.0, mult))
+            return {
+                "point_multiplier": mult,
+                "point_event_label": str(parsed.get("point_event_label", "") or "")[:40],
+                "ads_paused": bool(parsed.get("ads_paused", False)),
+            }
+    except Exception:
+        pass
+    return default_cfg
+
+
+async def save_system_config(cfg: Dict[str, Any]):
+    await set_system_kv("system_config", json.dumps(cfg, ensure_ascii=False))
+
+
+async def get_anime_ads() -> List[Dict[str, Any]]:
+    raw = await get_system_kv("anime_ads")
+    if not raw:
+        return []
+    try:
+        arr = json.loads(raw)
+        if not isinstance(arr, list):
+            return []
+        now_ts = int(datetime.datetime.now(datetime.timezone.utc).timestamp())
+        active = [x for x in arr if isinstance(x, dict) and int(x.get("expires_ts", 0) or 0) > now_ts]
+        if len(active) != len(arr):
+            await save_anime_ads(active)
+        return active
+    except Exception:
+        return []
+
+
+async def save_anime_ads(ads: List[Dict[str, Any]]):
+    await set_system_kv("anime_ads", json.dumps(ads, ensure_ascii=False))

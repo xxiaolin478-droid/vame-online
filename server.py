@@ -4,6 +4,7 @@ import gc
 import json
 import os
 import random
+import re
 import string
 import sys
 import time
@@ -30,6 +31,28 @@ GHOST_SUBSTITUTE_SECONDS = 60       # 1分間切断でゴーストAI代打ちへ
 AUTO_LEAVE_AFTER_GHOST_SECONDS = 180  # 代打ち移行後、さらに3分間切断で部屋を退出
 GLOBAL_CHAT_TTL_SECONDS = 86400
 ALLOWED_CHAT_REACTIONS = {"👍", "❤️", "😂", "👏", "😮", "🔥"}
+SHOP_REACTION_PACKS = {
+    "react_pack_cheer": {
+        "name": "お祝い＆応援リアクション",
+        "cost": 30,
+        "emojis": ["🎉", "✨", "💯", "🙏"],
+    },
+    "react_pack_emotion": {
+        "name": "感情＆ネタリアクション",
+        "cost": 30,
+        "emojis": ["😭", "🥺", "🤣", "🤯"],
+    },
+}
+ALL_SHOP_REACTION_EMOJIS = {
+    em for p in SHOP_REACTION_PACKS.values() for em in p["emojis"]
+}
+DECK_SLOT_COST = 30
+ANIME_AD_COST = 30
+ANIME_AD_DURATION_SEC = 3 * 3600
+MAX_ACTIVE_ANIME_ADS = 8
+DAILY_PVP_POINTS = 30
+DAILY_AI_POINTS = 15
+X_STATUS_URL_RE = re.compile(r"^https?://(?:x\.com|twitter\.com)/([A-Za-z0-9_]{1,30})/status/(\d+)(?:[/?#].*)?$", re.IGNORECASE)
 GM_SECRET_KEY = os.environ.get("GM_SECRET_KEY", "").strip()
 GM_ALLOWED_IDS = {
     x.strip() for x in os.environ.get("GM_ALLOWED_IDS", "").split(",") if x.strip()
@@ -94,6 +117,10 @@ _ensure_vapid_keys()
 maintenance_mode: bool = False
 double_points_mode: bool = False
 global_turn_time_limit: int = 0
+point_multiplier: float = 1.0
+point_event_label: str = ""
+ads_paused: bool = False
+ads_auto_paused: bool = False
 whisper_audit_logs: List[dict] = []
 
 print("Excelファイルを省メモリモードで読み込んでいます...")
@@ -282,6 +309,12 @@ async def background_maintenance_loop():
         except Exception:
             pass
 
+        try:
+            cur_ads = await db.get_anime_ads()
+            await sync_anime_ads_pause_state(cur_ads)
+        except Exception:
+            pass
+
         if health_url:
             try:
                 await asyncio.to_thread(urllib.request.urlopen, health_url, timeout=10)
@@ -307,6 +340,15 @@ async def on_startup():
                 )
         except Exception as e:
             print(f"VAPID鍵のDB同期エラー: {e}")
+    try:
+        cfg = await db.get_system_config()
+        globals()["point_multiplier"] = float(cfg.get("point_multiplier", 1.0) or 1.0)
+        globals()["point_event_label"] = str(cfg.get("point_event_label", "") or "")
+        globals()["ads_paused"] = bool(cfg.get("ads_paused", False))
+        init_ads = await db.get_anime_ads()
+        globals()["ads_auto_paused"] = (len(init_ads) >= MAX_ACTIVE_ANIME_ADS)
+    except Exception as e:
+        print(f"system_config読み込みエラー: {e}")
     asyncio.create_task(background_maintenance_loop())
 
 
@@ -433,6 +475,57 @@ async def broadcast_global_chat():
                 pass
 
 
+def get_daily_pickup_actors(jst_date_str: str) -> List[str]:
+    if not all_actors:
+        return []
+    pool_10plus = [a for a in all_actors if len(actor_total_coactors.get(a, set())) >= 10]
+    pool = pool_10plus if len(pool_10plus) >= 5 else list(all_actors)
+    if len(pool) <= 5:
+        return list(pool)
+    rng = random.Random(f"va_daily_{jst_date_str}")
+    return rng.sample(pool, 5)
+
+
+def build_daily_mission_payload(user_rec: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    today_s = db.today_jst_date()
+    pickups = get_daily_pickup_actors(today_s)
+    st = (user_rec or {}).get("stats", {}) or {}
+    dm = st.get("daily_mission", {}) or {}
+    same_day = (dm.get("date") == today_s)
+    mult = float(point_multiplier or 1.0)
+    pvp_reward = max(1, int(round(DAILY_PVP_POINTS * mult)))
+    ai_reward = max(1, int(round(DAILY_AI_POINTS * mult)))
+    return {
+        "date": today_s,
+        "pickupActors": pickups,
+        "aiCleared": bool(dm.get("ai_cleared", False)) if same_day else False,
+        "pvpCleared": bool(dm.get("pvp_cleared", False)) if same_day else False,
+        "pointsEarned": int(dm.get("points_earned", 0) or 0) if same_day else 0,
+        "clearedActors": list(dm.get("cleared_actors", []) or []) if same_day else [],
+        "pvpReward": pvp_reward,
+        "aiReward": ai_reward,
+        "pointMultiplier": mult,
+        "pointEventLabel": point_event_label,
+    }
+
+
+async def sync_anime_ads_pause_state(ads: List[Dict[str, Any]]):
+    global ads_auto_paused
+    next_auto = len(ads) >= MAX_ACTIVE_ANIME_ADS
+    if next_auto != ads_auto_paused:
+        ads_auto_paused = next_auto
+        await broadcast_system_status()
+
+
+async def broadcast_anime_ads():
+    ads = await db.get_anime_ads()
+    await sync_anime_ads_pause_state(ads)
+    payload = json.dumps({"type": "ANIME_ADS_UPDATE", "ads": ads}, ensure_ascii=False)
+    tasks = [_safe_ws_send(u.get("ws"), payload) for u in list(connected_users.values()) if u.get("ws")]
+    if tasks:
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
 async def broadcast_system_status():
     payload = json.dumps(
         {
@@ -440,6 +533,11 @@ async def broadcast_system_status():
             "maintenanceMode": maintenance_mode,
             "doublePointsMode": double_points_mode,
             "turnTimeLimit": global_turn_time_limit,
+            "pointMultiplier": point_multiplier,
+            "pointEventLabel": point_event_label,
+            "adsPaused": bool(ads_paused or ads_auto_paused),
+            "adsManualPaused": bool(ads_paused),
+            "adsAutoPaused": bool(ads_auto_paused),
         },
         ensure_ascii=False,
     )
@@ -801,6 +899,11 @@ def build_public_profile_payload(user_rec: Dict[str, Any], viewer_id: str = "", 
         "privacy": priv,
         "notifyEnabled": bool(priv.get("notify_enabled", False)) if is_self else False,
         "favoriteDecks": user_rec.get("favorite_decks", []) if is_self else [],
+        "maxFavoriteDecks": db.get_max_favorite_decks(user_rec) if is_self else db.MAX_FAVORITE_DECKS,
+        "extraDeckSlots": int(st.get("extra_deck_slots", 0) or 0) if is_self else 0,
+        "points": int(st.get("points", 0) or 0) if can_view_private else 0,
+        "unlockedReactions": list(st.get("unlocked_reactions", []) or []) if is_self else [],
+        "dailyMission": build_daily_mission_payload(user_rec) if is_self else None,
         "transferCode": user_rec.get("transfer_code", "") if is_self else "",
         "loginCount": user_rec.get("login_count", 0),
         "loginDays": user_rec.get("login_days", 0),
@@ -1956,6 +2059,72 @@ def gen_room_id() -> str:
             return rid
 
 
+async def _process_daily_mission_play(room: "GameRoom", client_id: str, hand_card: str, ws: WebSocket, is_gm_session: bool):
+    try:
+        if not client_id or client_id.startswith("ai_"):
+            return
+        if client_id in room.ghost_substituted_ids:
+            return
+        if len(room.voice_actors) < 200:
+            return
+        today_s = db.today_jst_date()
+        pickups = get_daily_pickup_actors(today_s)
+        if hand_card not in pickups:
+            return
+        user_rec = await db.get_or_create_user(client_id)
+        st = user_rec.setdefault("stats", {})
+        dm = st.get("daily_mission", {})
+        if not isinstance(dm, dict) or dm.get("date") != today_s:
+            dm = {
+                "date": today_s,
+                "ai_cleared": False,
+                "pvp_cleared": False,
+                "points_earned": 0,
+                "cleared_actors": [],
+            }
+        human_players = [
+            pl for pl in room.players
+            if (not pl["isAI"] or pl.get("isGhostSub")) and pl["id"] not in room.ghost_substituted_ids
+        ]
+        is_pvp = len(human_players) >= 2
+        mult = float(point_multiplier or 1.0)
+        target_pt = max(1, int(round((DAILY_PVP_POINTS if is_pvp else DAILY_AI_POINTS) * mult)))
+        earned_today = int(dm.get("points_earned", 0) or 0)
+        delta_pt = max(0, target_pt - earned_today)
+        actors_list = list(dm.get("cleared_actors", []) or [])
+        if hand_card not in actors_list:
+            actors_list.append(hand_card)
+        dm["cleared_actors"] = actors_list
+        if is_pvp:
+            dm["pvp_cleared"] = True
+        else:
+            dm["ai_cleared"] = True
+        if delta_pt > 0:
+            st["points"] = int(st.get("points", 0) or 0) + delta_pt
+            dm["points_earned"] = earned_today + delta_pt
+        st["daily_mission"] = dm
+        await db.save_user(user_rec)
+        if delta_pt > 0:
+            friends_data = await build_friends_detail_list(user_rec)
+            await ws.send_text(json.dumps({
+                "type": "MY_PROFILE_DATA",
+                "profile": build_public_profile_payload(user_rec, client_id, is_gm_session),
+                "friendsData": friends_data,
+                "isGM": is_gm_session,
+            }, ensure_ascii=False))
+            mode_lbl = "対人戦" if is_pvp else "AI戦"
+            await ws.send_text(json.dumps({
+                "type": "DAILY_MISSION_CLEAR",
+                "actor": hand_card,
+                "pointsAdded": delta_pt,
+                "totalPoints": st["points"],
+                "modeLabel": mode_lbl,
+                "isPvp": is_pvp,
+            }, ensure_ascii=False))
+    except Exception as e:
+        print(f"デイリーミッション処理エラー: {e}")
+
+
 async def run_ai_turns_if_needed(room: GameRoom):
     if room.ai_task_running:
         return
@@ -2158,9 +2327,31 @@ async def get_vapid_public_key():
 APP_ICON_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192">'
     '<rect width="192" height="192" rx="36" fill="#0f172a"/>'
-    '<rect x="28" y="34" width="136" height="124" rx="16" fill="#1d4ed8"/>'
-    '<circle cx="96" cy="82" r="24" fill="#ffffff"/>'
-    '<path d="M54 142c0-20 19-32 42-32s42 12 42 32" fill="#ffffff"/>'
+    '<rect x="20" y="20" width="152" height="152" rx="28" fill="#1d4ed8"/>'
+    '<text x="96" y="136" text-anchor="middle" font-size="112" font-weight="900" fill="#ffffff" '
+    'font-family="Hiragino Kaku Gothic ProN, Yu Gothic, Meiryo, sans-serif">声</text>'
+    '</svg>'
+)
+
+HEADER_BANNER_SVG = (
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 140" preserveAspectRatio="xMidYMid slice">'
+    '<defs>'
+    '<linearGradient id="hbBg" x1="0%" y1="0%" x2="100%" y2="100%">'
+    '<stop offset="0%" stop-color="#0f172a"/>'
+    '<stop offset="55%" stop-color="#1e3a8a"/>'
+    '<stop offset="100%" stop-color="#312e81"/>'
+    '</linearGradient>'
+    '<linearGradient id="hbCard" x1="0%" y1="0%" x2="100%" y2="100%">'
+    '<stop offset="0%" stop-color="#60a5fa" stop-opacity="0.22"/>'
+    '<stop offset="100%" stop-color="#c084fc" stop-opacity="0.08"/>'
+    '</linearGradient>'
+    '</defs>'
+    '<rect width="1200" height="140" fill="url(#hbBg)"/>'
+    '<g transform="translate(880,-10) rotate(12)"><rect width="90" height="130" rx="10" fill="url(#hbCard)" stroke="#93c5fd" stroke-opacity="0.3" stroke-width="2"/></g>'
+    '<g transform="translate(960,15) rotate(-8)"><rect width="90" height="130" rx="10" fill="url(#hbCard)" stroke="#fde047" stroke-opacity="0.28" stroke-width="2"/></g>'
+    '<g transform="translate(1050,-5) rotate(16)"><rect width="90" height="130" rx="10" fill="url(#hbCard)" stroke="#f472b6" stroke-opacity="0.25" stroke-width="2"/></g>'
+    '<path d="M0 105 Q180 65 360 105 T720 105 T1080 105 T1200 95" fill="none" stroke="#60a5fa" stroke-opacity="0.2" stroke-width="3"/>'
+    '<path d="M0 118 Q180 85 360 118 T720 118 T1080 118 T1200 108" fill="none" stroke="#a78bfa" stroke-opacity="0.16" stroke-width="2"/>'
     '</svg>'
 )
 
@@ -2168,6 +2359,31 @@ APP_ICON_SVG = (
 @app.get("/icon.svg")
 async def get_app_icon():
     return Response(content=APP_ICON_SVG, media_type="image/svg+xml")
+
+
+@app.get("/header-banner.svg")
+async def get_header_banner():
+    return Response(content=HEADER_BANNER_SVG, media_type="image/svg+xml")
+
+
+_KOE_GLYPH_16 = [
+    "................",
+    ".......##.......",
+    ".##############.",
+    ".......##.......",
+    "...##########...",
+    "................",
+    "..############..",
+    "..##...##...##..",
+    "..##...##...##..",
+    "..############..",
+    "..##............",
+    "..##............",
+    "..##............",
+    ".##.............",
+    ".#..............",
+    "................",
+]
 
 
 def _make_app_icon_png(size: int) -> bytes:
@@ -2181,13 +2397,21 @@ def _make_app_icon_png(size: int) -> bytes:
     cx = size / 2.0
     cy = size / 2.0
     r_outer = size * 0.44
+    g_start = size * 0.22
+    g_span = size * 0.56
     for y in range(size):
         raw_rows.append(0)
         for x in range(size):
             dx = x - cx
             dy = y - cy
             in_circle = (dx * dx + dy * dy) <= (r_outer * r_outer)
-            if in_circle and (abs(dx) < size * 0.16 and abs(dy) < size * 0.16):
+            is_koe = False
+            if in_circle and g_start <= x < g_start + g_span and g_start <= y < g_start + g_span:
+                gx = int((x - g_start) / g_span * 16)
+                gy = int((y - g_start) / g_span * 16)
+                if 0 <= gx < 16 and 0 <= gy < 16 and _KOE_GLYPH_16[gy][gx] == "#":
+                    is_koe = True
+            if is_koe:
                 raw_rows.extend((255, 255, 255, 255))
             elif in_circle:
                 raw_rows.extend((29, 78, 216, 255))
@@ -2219,7 +2443,7 @@ async def get_meta():
 
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
-    global maintenance_mode, double_points_mode, global_turn_time_limit
+    global maintenance_mode, double_points_mode, global_turn_time_limit, point_multiplier, point_event_label, ads_paused, ads_auto_paused
     await ws.accept()
     client_id = ""
     is_gm_session = False
@@ -2341,6 +2565,11 @@ async def websocket_endpoint(ws: WebSocket):
                                 "maintenanceMode": maintenance_mode,
                                 "doublePointsMode": double_points_mode,
                                 "turnTimeLimit": global_turn_time_limit,
+                                "pointMultiplier": point_multiplier,
+                                "pointEventLabel": point_event_label,
+                                "adsPaused": bool(ads_paused or ads_auto_paused),
+                                "adsManualPaused": bool(ads_paused),
+                                "adsAutoPaused": bool(ads_auto_paused),
                             },
                             ensure_ascii=False,
                         )
@@ -2362,6 +2591,10 @@ async def websocket_endpoint(ws: WebSocket):
                     featured_decks = await db.get_featured_decks()
                     await ws.send_text(
                         json.dumps({"type": "FEATURED_DECKS_UPDATE", "decks": featured_decks}, ensure_ascii=False)
+                    )
+                    active_ads = await db.get_anime_ads()
+                    await ws.send_text(
+                        json.dumps({"type": "ANIME_ADS_UPDATE", "ads": active_ads}, ensure_ascii=False)
                     )
 
                     if room_id and room_id in rooms:
@@ -2463,7 +2696,7 @@ async def websocket_endpoint(ws: WebSocket):
                     favs = user_rec.get("favorite_decks", [])
                     did = f"fav_{''.join(random.choices(string.ascii_lowercase + string.digits, k=6))}"
                     favs.insert(0, {"deckId": did, "title": name_d, "deckCode": code_d})
-                    user_rec["favorite_decks"] = favs[: db.MAX_FAVORITE_DECKS]
+                    user_rec["favorite_decks"] = favs[: db.get_max_favorite_decks(user_rec)]
                     await db.save_user(user_rec)
                     friends_data = await build_friends_detail_list(user_rec)
                     await ws.send_text(
@@ -2744,31 +2977,54 @@ async def websocket_endpoint(ws: WebSocket):
                     mid = str(data.get("msgId", "")).strip()
                     emoji = str(data.get("emoji", "")).strip()
                     is_global = bool(data.get("isGlobal", False))
-                    if not mid or emoji not in ALLOWED_CHAT_REACTIONS:
+                    if not mid or not emoji:
+                        continue
+                    if emoji not in ALLOWED_CHAT_REACTIONS:
+                        if emoji not in ALL_SHOP_REACTION_EMOJIS:
+                            continue
+                        u_rec_r = await db.get_or_create_user(client_id)
+                        unlocked_r = set(u_rec_r.get("stats", {}).get("unlocked_reactions", []) or [])
+                        if emoji not in unlocked_r:
+                            pool_msgs = global_chat_messages if is_global else (current_room.chat_messages if current_room else [])
+                            existing_m = next((m for m in pool_msgs if m.get("msgId") == mid), None)
+                            if not existing_m or emoji not in (existing_m.get("reactions") or {}):
+                                continue
                         continue
                     if is_global:
                         target_msg = next((m for m in global_chat_messages if m.get("msgId") == mid), None)
                         if target_msg and not target_msg.get("isSystem"):
                             reacts = target_msg.setdefault("reactions", {})
                             users_arr = reacts.setdefault(emoji, [])
+                            r_names = target_msg.setdefault("reactionNames", {})
+                            rx_uname = (connected_users.get(client_id, {}) or {}).get("name") or "プレイヤー"
                             if client_id in users_arr:
                                 users_arr.remove(client_id)
                                 if not users_arr:
                                     reacts.pop(emoji, None)
+                                still_used = any(client_id in arr for arr in reacts.values())
+                                if not still_used:
+                                    r_names.pop(client_id, None)
                             else:
                                 users_arr.append(client_id)
+                                r_names[client_id] = rx_uname
                             await broadcast_global_chat()
                     elif current_room:
                         target_msg = next((m for m in current_room.chat_messages if m.get("msgId") == mid), None)
                         if target_msg and not target_msg.get("isSystem"):
                             reacts = target_msg.setdefault("reactions", {})
                             users_arr = reacts.setdefault(emoji, [])
+                            r_names = target_msg.setdefault("reactionNames", {})
+                            rx_uname = (connected_users.get(client_id, {}) or {}).get("name") or "プレイヤー"
                             if client_id in users_arr:
                                 users_arr.remove(client_id)
                                 if not users_arr:
                                     reacts.pop(emoji, None)
+                                still_used = any(client_id in arr for arr in reacts.values())
+                                if not still_used:
+                                    r_names.pop(client_id, None)
                             else:
                                 users_arr.append(client_id)
+                                r_names[client_id] = rx_uname
                             await current_room.broadcast_chat_only()
                     continue
 
@@ -2976,6 +3232,233 @@ async def websocket_endpoint(ws: WebSocket):
                     await ws.send_text(json.dumps({"type": "TEST_PUSH_RESULT", **res}, ensure_ascii=False))
                     continue
 
+                if action == "GM_ADJUST_POINTS" and is_gm_session:
+                    target_id = str(data.get("targetClientId", "")).strip()
+                    try:
+                        delta_pt = int(data.get("delta", 0))
+                    except Exception:
+                        delta_pt = 0
+                    reason_txt = str(data.get("reason", "")).strip()[:60]
+                    if target_id and delta_pt != 0 and await db.user_exists(target_id):
+                        target_rec = await db.get_or_create_user(target_id)
+                        st = target_rec.setdefault("stats", {})
+                        cur_pt = int(st.get("points", 0) or 0)
+                        new_pt = max(0, cur_pt + delta_pt)
+                        st["points"] = new_pt
+                        await db.save_user(target_rec)
+                        if target_id in connected_users:
+                            t_ws = connected_users[target_id].get("ws")
+                            if t_ws:
+                                try:
+                                    t_friends = await build_friends_detail_list(target_rec)
+                                    await t_ws.send_text(json.dumps({
+                                        "type": "MY_PROFILE_DATA",
+                                        "profile": build_public_profile_payload(target_rec, target_id, connected_users[target_id].get("is_gm", False)),
+                                        "friendsData": t_friends,
+                                        "isGM": connected_users[target_id].get("is_gm", False),
+                                    }, ensure_ascii=False))
+                                    sign = f"+{delta_pt}" if delta_pt > 0 else f"{delta_pt}"
+                                    note = f"（{reason_txt}）" if reason_txt else ""
+                                    await t_ws.send_text(json.dumps({
+                                        "type": "SHOP_RESULT",
+                                        "ok": True,
+                                        "message": f"GMによりポイントが調整されました: {sign}pt{note}（現在 {new_pt}pt）",
+                                    }, ensure_ascii=False))
+                                except Exception:
+                                    pass
+                        target_friends = await build_friends_detail_list(target_rec)
+                        await ws.send_text(json.dumps({
+                            "type": "PROFILE_DATA",
+                            "profile": build_public_profile_payload(target_rec, client_id, is_gm_session),
+                            "friendsData": target_friends,
+                        }, ensure_ascii=False))
+                        sign = f"+{delta_pt}" if delta_pt > 0 else f"{delta_pt}"
+                        await ws.send_text(json.dumps({
+                            "type": "GM_ACTION_RESULT",
+                            "ok": True,
+                            "message": f"{target_rec.get('name', target_id)} のポイントを {sign}pt 調整しました（現在 {new_pt}pt）。",
+                        }, ensure_ascii=False))
+                    continue
+
+                if action == "GM_DELETE_ANIME_AD" and is_gm_session:
+                    ad_id = str(data.get("adId", "")).strip()
+                    if ad_id:
+                        ads = await db.get_anime_ads()
+                        new_ads = [a for a in ads if a.get("adId") != ad_id]
+                        if len(new_ads) != len(ads):
+                            await db.save_anime_ads(new_ads)
+                            await broadcast_anime_ads()
+                    continue
+
+                if action == "LIKE_ANIME_AD":
+                    if not client_id:
+                        continue
+                    ad_id = str(data.get("adId", "")).strip()
+                    if not ad_id:
+                        continue
+                    ads = await db.get_anime_ads()
+                    changed = False
+                    u_name_l = (connected_users.get(client_id, {}) or {}).get("name") or "プレイヤー"
+                    for a in ads:
+                        if a.get("adId") == ad_id:
+                            likes_l = a.setdefault("likes", [])
+                            lnames_l = a.setdefault("likeNames", {})
+                            if client_id in likes_l:
+                                likes_l.remove(client_id)
+                                lnames_l.pop(client_id, None)
+                            else:
+                                likes_l.append(client_id)
+                                lnames_l[client_id] = u_name_l
+                            changed = True
+                            break
+                    if changed:
+                        await db.save_anime_ads(ads)
+                        await broadcast_anime_ads()
+                    continue
+
+                if action == "CANCEL_ANIME_AD":
+                    if not client_id:
+                        continue
+                    ad_id = str(data.get("adId", "")).strip()
+                    if not ad_id:
+                        continue
+                    ads = await db.get_anime_ads()
+                    new_ads = [a for a in ads if not (a.get("adId") == ad_id and a.get("clientId") == client_id)]
+                    if len(new_ads) != len(ads):
+                        await db.save_anime_ads(new_ads)
+                        await broadcast_anime_ads()
+                        await ws.send_text(json.dumps({
+                            "type": "SHOP_RESULT",
+                            "ok": True,
+                            "message": "推しアニメ広告を取り消しました（※消費ポイントは返却されません）。",
+                        }, ensure_ascii=False))
+                    continue
+
+                if action == "BUY_SHOP_ITEM":
+                    if not client_id:
+                        continue
+                    item_id = str(data.get("itemId", "")).strip()
+                    user_rec = await db.get_or_create_user(client_id)
+                    st = user_rec.setdefault("stats", {})
+                    cur_pt = int(st.get("points", 0) or 0)
+                    msg_out = ""
+                    ok = False
+                    if item_id == "deck_slot":
+                        extra = int(st.get("extra_deck_slots", 0) or 0)
+                        if extra >= db.MAX_EXTRA_DECK_SLOTS:
+                            msg_out = f"お気に入りデッキ枠は上限（{db.MAX_FAVORITE_DECKS + db.MAX_EXTRA_DECK_SLOTS}枠）に達しています。"
+                        elif cur_pt < DECK_SLOT_COST:
+                            msg_out = f"ポイントが不足しています（必要: {DECK_SLOT_COST}pt / 所持: {cur_pt}pt）。"
+                        else:
+                            st["points"] = cur_pt - DECK_SLOT_COST
+                            st["extra_deck_slots"] = extra + 1
+                            await db.save_user(user_rec)
+                            ok = True
+                            msg_out = f"お気に入りデッキ枠を +1 拡張しました！（最大 {db.get_max_favorite_decks(user_rec)}枠）"
+                    elif item_id in SHOP_REACTION_PACKS:
+                        pack = SHOP_REACTION_PACKS[item_id]
+                        unlocked = list(st.get("unlocked_reactions", []) or [])
+                        if all(em in unlocked for em in pack["emojis"]):
+                            msg_out = f"「{pack['name']}」はすでに購入済みです。"
+                        elif cur_pt < pack["cost"]:
+                            msg_out = f"ポイントが不足しています（必要: {pack['cost']}pt / 所持: {cur_pt}pt）。"
+                        else:
+                            st["points"] = cur_pt - pack["cost"]
+                            for em in pack["emojis"]:
+                                if em not in unlocked:
+                                    unlocked.append(em)
+                            st["unlocked_reactions"] = unlocked
+                            await db.save_user(user_rec)
+                            ok = True
+                            msg_out = f"「{pack['name']}」（{' '.join(pack['emojis'])}）を解放しました！"
+                    else:
+                        msg_out = "無効なショップアイテムです。"
+
+                    if ok:
+                        friends_data = await build_friends_detail_list(user_rec)
+                        await ws.send_text(json.dumps({
+                            "type": "MY_PROFILE_DATA",
+                            "profile": build_public_profile_payload(user_rec, client_id, is_gm_session),
+                            "friendsData": friends_data,
+                            "isGM": is_gm_session,
+                        }, ensure_ascii=False))
+                    await ws.send_text(json.dumps({"type": "SHOP_RESULT", "ok": ok, "message": msg_out}, ensure_ascii=False))
+                    continue
+
+                if action == "POST_ANIME_AD":
+                    if not client_id:
+                        continue
+                    if ads_paused or ads_auto_paused:
+                        msg_p = "現在、広告枠が上限（8件）に達しているため新規受付を自動停止しています。枠が空くと自動で再開します。" if ads_auto_paused and not ads_paused else "現在、サーバー容量・負荷対策のため新規の推しアニメ広告受付を一時停止しています。"
+                        await ws.send_text(json.dumps({
+                            "type": "SHOP_RESULT",
+                            "ok": False,
+                            "message": msg_p,
+                        }, ensure_ascii=False))
+                        continue
+                    anime_name = str(data.get("animeName", "")).strip()[:40]
+                    comment = str(data.get("comment", "")).strip()[:80]
+                    tweet_url = str(data.get("tweetUrl", "")).strip()[:240]
+                    m = X_STATUS_URL_RE.match(tweet_url)
+                    if not anime_name:
+                        await ws.send_text(json.dumps({"type": "SHOP_RESULT", "ok": False, "message": "アニメ名を入力してください。"}, ensure_ascii=False))
+                        continue
+                    if not m:
+                        await ws.send_text(json.dumps({"type": "SHOP_RESULT", "ok": False, "message": "有効なX（Twitter）ポストURL（https://x.com/.../status/...）を入力してください。"}, ensure_ascii=False))
+                        continue
+                    tweet_user, tweet_id = m.group(1), m.group(2)
+                    clean_url = f"https://x.com/{tweet_user}/status/{tweet_id}"
+
+                    ads = await db.get_anime_ads()
+                    if any(a.get("clientId") == client_id for a in ads):
+                        await ws.send_text(json.dumps({"type": "SHOP_RESULT", "ok": False, "message": "同時に掲載できる広告は1人1件までです。"}, ensure_ascii=False))
+                        continue
+                    if len(ads) >= MAX_ACTIVE_ANIME_ADS:
+                        await ws.send_text(json.dumps({"type": "SHOP_RESULT", "ok": False, "message": f"現在広告枠（最大{MAX_ACTIVE_ANIME_ADS}件）が満員です。時間をおいてお試しください。"}, ensure_ascii=False))
+                        continue
+
+                    user_rec = await db.get_or_create_user(client_id)
+                    st = user_rec.setdefault("stats", {})
+                    cur_pt = int(st.get("points", 0) or 0)
+                    if cur_pt < ANIME_AD_COST:
+                        await ws.send_text(json.dumps({"type": "SHOP_RESULT", "ok": False, "message": f"ポイントが不足しています（必要: {ANIME_AD_COST}pt / 所持: {cur_pt}pt）。"}, ensure_ascii=False))
+                        continue
+
+                    st["points"] = cur_pt - ANIME_AD_COST
+                    await db.save_user(user_rec)
+
+                    now_ts = int(datetime.datetime.now(datetime.timezone.utc).timestamp())
+                    ad_rec = {
+                        "adId": f"ad_{''.join(random.choices(string.ascii_lowercase + string.digits, k=8))}",
+                        "clientId": client_id,
+                        "authorName": user_rec.get("name", "プレイヤー"),
+                        "animeName": anime_name,
+                        "comment": comment,
+                        "tweetUrl": clean_url,
+                        "tweetId": tweet_id,
+                        "createdAt": db.now_jst_full(),
+                        "expiresTs": now_ts + ANIME_AD_DURATION_SEC,
+                        "likes": [],
+                        "likeNames": {},
+                    }
+                    ads.insert(0, ad_rec)
+                    await db.save_anime_ads(ads)
+                    await broadcast_anime_ads()
+
+                    friends_data = await build_friends_detail_list(user_rec)
+                    await ws.send_text(json.dumps({
+                        "type": "MY_PROFILE_DATA",
+                        "profile": build_public_profile_payload(user_rec, client_id, is_gm_session),
+                        "friendsData": friends_data,
+                        "isGM": is_gm_session,
+                    }, ensure_ascii=False))
+                    await ws.send_text(json.dumps({
+                        "type": "SHOP_RESULT",
+                        "ok": True,
+                        "message": f"「{anime_name}」の推しアニメ広告を3時間掲載しました！（-{ANIME_AD_COST}pt）",
+                    }, ensure_ascii=False))
+                    continue
+
                 if action == "GM_GET_ADMIN_DATA" and is_gm_session:
                     users_list = await db.list_all_users_summary()
                     events_list = await db.get_active_ghost_events()
@@ -2992,6 +3475,7 @@ async def websocket_endpoint(ws: WebSocket):
                                 "whisperLogs": list(reversed(whisper_audit_logs)),
                                 "unregisteredLogs": unreg_logs,
                                 "featuredDecks": f_decks,
+                                "animeAds": await db.get_anime_ads(),
                                 "rooms": get_room_list_data(viewer_id=client_id, is_gm=True),
                                 "metrics": get_server_metrics(),
                             },
@@ -3141,6 +3625,20 @@ async def websocket_endpoint(ws: WebSocket):
                         double_points_mode = bool(data["doublePointsMode"])
                     if "turnTimeLimit" in data:
                         global_turn_time_limit = max(0, min(int(data["turnTimeLimit"]), 120))
+                    if "pointMultiplier" in data:
+                        try:
+                            point_multiplier = max(0.5, min(10.0, round(float(data["pointMultiplier"]), 2)))
+                        except Exception:
+                            pass
+                    if "pointEventLabel" in data:
+                        point_event_label = str(data["pointEventLabel"] or "").strip()[:40]
+                    if "adsPaused" in data:
+                        ads_paused = bool(data["adsPaused"])
+                    await db.save_system_config({
+                        "point_multiplier": point_multiplier,
+                        "point_event_label": point_event_label,
+                        "ads_paused": ads_paused,
+                    })
                     await broadcast_system_status()
                     continue
 
@@ -3632,6 +4130,7 @@ async def websocket_endpoint(ws: WebSocket):
                         current_room.used_anime.add(anime)
                         p["usedAnime"].append(anime)
                         current_room._track_human_play(client_id, hand_card, target, anime)
+                        asyncio.create_task(_process_daily_mission_play(current_room, client_id, hand_card, ws, is_gm_session))
 
                         if anime not in get_db_common_animes(hand_card, target):
                             asyncio.create_task(db.add_unregistered_log(hand_card, target, anime, p["name"]))
@@ -3661,6 +4160,7 @@ async def websocket_endpoint(ws: WebSocket):
                             current_room.used_anime.add(anime)
                             p["usedAnime"].append(anime)
                             current_room._track_human_play(client_id, hand_card, target, anime)
+                            asyncio.create_task(_process_daily_mission_play(current_room, client_id, hand_card, ws, is_gm_session))
 
                         current_room.field[field_idx] = hand_card
                         current_room.last_changed_field_idx = field_idx
