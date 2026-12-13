@@ -3244,9 +3244,9 @@
           '<div style="font-size:0.72rem;color:#64748b;">宣伝: ' + escapeHtml(ad.authorName || "") + ' ／ ' + remTxt + '</div>' +
           '</div>' +
           (ad.comment ? '<div style="font-size:0.78rem;color:#334155;background:#f1f5f9;padding:5px 7px;border-radius:5px;">' + escapeHtml(ad.comment) + '</div>' : '') +
-          ((ad.videoUrl && !String(ad.videoUrl).toLowerCase().includes(".m3u8"))
+          (ad.videoUrl
             ? '<div id="adVidWrap_' + safeId + '" style="border-radius:6px;overflow:hidden;border:1px solid #e2e8f0;background:#0f172a;">' +
-            '<video controls preload="metadata" playsinline referrerpolicy="no-referrer" src="' + escapeHtml(ad.videoUrl) + '" ' + (ad.imageUrl ? ('poster="' + escapeHtml(ad.imageUrl) + '" ') : '') +
+            '<video controls preload="metadata" playsinline src="/api/ad-video/' + encodeURIComponent(ad.adId || "") + '" ' + (ad.imageUrl ? ('poster="' + escapeHtml(ad.imageUrl) + '" ') : '') +
             'onerror="fallbackAdVideoToThumb(\'' + safeId + '\')" ' +
             'style="width:100%;height:auto;max-height:360px;display:block;"></video>' +
             '</div>'

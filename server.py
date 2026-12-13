@@ -9,13 +9,14 @@ import string
 import sys
 import time
 import traceback
+import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
 import openpyxl
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 import db
@@ -2124,9 +2125,33 @@ def _fetch_syndication_video(tweet_id: str, headers: dict) -> Dict[str, str]:
 
 
 def _fetch_tweet_media_sync(tweet_user: str, tweet_id: str) -> Dict[str, str]:
-    headers = {"User-Agent": "Mozilla/5.0 (compatible; SeiyuCardOnline/1.0)"}
+    headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"}
     result = {"imageUrl": "", "videoUrl": ""}
     is_video_first = False
+    # 0. Try VxTwitter API (reliably returns direct video.twimg.com MP4 URLs and prioritizes 1st media)
+    try:
+        req_vx = urllib.request.Request(f"https://api.vxtwitter.com/{tweet_user}/status/{tweet_id}", headers=headers)
+        with urllib.request.urlopen(req_vx, timeout=5) as resp_vx:
+            dvx = json.loads(resp_vx.read().decode("utf-8", errors="ignore"))
+            m_ext = dvx.get("media_extended") or []
+            if m_ext and isinstance(m_ext[0], dict):
+                m0 = m_ext[0]
+                mtype = str(m0.get("type") or "").lower()
+                murl = str(m0.get("url") or "")
+                turl = str(m0.get("thumbnail_url") or "")
+                if mtype == "image" and murl:
+                    result["imageUrl"] = murl[:500]
+                    return result
+                if mtype in ("video", "gif"):
+                    is_video_first = True
+                    if murl and ".m3u8" not in murl.lower():
+                        result["videoUrl"] = murl[:500]
+                    if turl:
+                        result["imageUrl"] = turl[:500]
+                    if result["videoUrl"] and result["imageUrl"]:
+                        return result
+    except Exception:
+        pass
     # 1. Try FxTwitter API (strictly prioritize 1st media item)
     try:
         req = urllib.request.Request(f"https://api.fxtwitter.com/{tweet_user}/status/{tweet_id}", headers=headers)
@@ -2551,6 +2576,72 @@ async def get_app_icon_192():
 @app.get("/icon-512.png")
 async def get_app_icon_512():
     return Response(content=ICON_512_PNG, media_type="image/png")
+
+
+@app.get("/api/ad-video/{ad_id}")
+async def stream_ad_video(ad_id: str, request: Request):
+    ads = await db.get_anime_ads()
+    target = next((a for a in ads if a.get("adId") == ad_id), None)
+    if not target:
+        return PlainTextResponse("Not Found", status_code=404)
+    v_url = str(target.get("videoUrl") or "").strip()
+    if not v_url or ".m3u8" in v_url.lower():
+        # Attempt re-extraction if missing or m3u8
+        t_url = str(target.get("tweetUrl") or "")
+        m = X_STATUS_URL_RE.match(t_url)
+        if m:
+            media_info = await asyncio.to_thread(_fetch_tweet_media_sync, m.group(1), m.group(2))
+            if media_info.get("videoUrl") and ".m3u8" not in media_info["videoUrl"].lower():
+                v_url = media_info["videoUrl"]
+                target["videoUrl"] = v_url
+                if media_info.get("imageUrl"):
+                    target["imageUrl"] = media_info["imageUrl"]
+                await db.save_anime_ads(ads)
+    if not v_url or ".m3u8" in v_url.lower():
+        return PlainTextResponse("No playable MP4 video", status_code=404)
+
+    req_headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Referer": "https://x.com/",
+    }
+    range_hdr = request.headers.get("range")
+    if range_hdr:
+        req_headers["Range"] = range_hdr
+
+    try:
+        upstream_req = urllib.request.Request(v_url, headers=req_headers)
+        upstream_resp = await asyncio.to_thread(urllib.request.urlopen, upstream_req, timeout=15)
+    except urllib.error.HTTPError as he:
+        return PlainTextResponse(f"Upstream error {he.code}", status_code=he.code)
+    except Exception:
+        return PlainTextResponse("Upstream fetch failed", status_code=502)
+
+    status_code = getattr(upstream_resp, "status", 200)
+    resp_headers = {
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "public, max-age=1800",
+    }
+    for h_key in ("Content-Type", "Content-Length", "Content-Range"):
+        val = upstream_resp.headers.get(h_key)
+        if val:
+            resp_headers[h_key] = val
+    if "Content-Type" not in resp_headers:
+        resp_headers["Content-Type"] = "video/mp4"
+
+    def _iter_chunks():
+        try:
+            while True:
+                chunk = upstream_resp.read(65536)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            try:
+                upstream_resp.close()
+            except Exception:
+                pass
+
+    return StreamingResponse(_iter_chunks(), status_code=status_code, headers=resp_headers)
 
 
 @app.get("/api/meta")
