@@ -646,24 +646,41 @@ def _send_single_web_push(sub: dict, push_payload_str: str) -> Optional[str]:
         return f"ERR:{ex}"
 
 
-async def send_web_push_to_users(target_ids: List[str], title: str, body: str, tag: str = "va-notify", url: str = "/"):
-    if not WEBPUSH_ENABLED or not VAPID_PUBLIC_KEY or not VAPID_PRIVATE_KEY:
-        return
+async def send_web_push_to_users(
+    target_ids: List[str],
+    title: str,
+    body: str,
+    tag: str = "va-notify",
+    url: str = "/",
+    force_show: bool = False,
+) -> dict:
+    if not WEBPUSH_ENABLED:
+        return {"enabled": False, "hasKeys": False, "subCount": 0, "sent": 0, "errors": ["pywebpush がサーバーに未インストールです"]}
+    if not VAPID_PUBLIC_KEY or not VAPID_PRIVATE_KEY:
+        return {"enabled": True, "hasKeys": False, "subCount": 0, "sent": 0, "errors": ["VAPID鍵が設定されていません"]}
     subs = await db.get_push_subscriptions_for_users(target_ids)
     if not subs:
-        return
+        return {"enabled": True, "hasKeys": True, "subCount": 0, "sent": 0, "errors": ["この端末のPush購読がDBに登録されていません"]}
     push_payload_str = json.dumps(
-        {"title": title, "body": body, "tag": tag, "url": url},
+        {"title": title, "body": body, "tag": tag, "url": url, "forceShow": force_show},
         ensure_ascii=False,
     )
+    sent_cnt = 0
+    errors = []
     for item in subs:
         sub = item.get("subscription")
         endpoint = item.get("endpoint", "")
         if not sub or not endpoint:
             continue
         res = await asyncio.to_thread(_send_single_web_push, sub, push_payload_str)
-        if res == "EXPIRED":
+        if res is None:
+            sent_cnt += 1
+        elif res == "EXPIRED":
             await db.delete_push_subscription_by_endpoint(endpoint)
+            errors.append("EXPIRED(再登録が必要です)")
+        else:
+            errors.append(res)
+    return {"enabled": True, "hasKeys": True, "subCount": len(subs), "sent": sent_cnt, "errors": errors}
 
 
 async def notify_friends_user_login(login_client_id: str, name: str, avatar: str, friend_ids: List[str]):
@@ -2153,6 +2170,48 @@ async def get_app_icon():
     return Response(content=APP_ICON_SVG, media_type="image/svg+xml")
 
 
+def _make_app_icon_png(size: int) -> bytes:
+    import struct
+    import zlib
+
+    def _chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    raw_rows = bytearray()
+    cx = size / 2.0
+    cy = size / 2.0
+    r_outer = size * 0.44
+    for y in range(size):
+        raw_rows.append(0)
+        for x in range(size):
+            dx = x - cx
+            dy = y - cy
+            in_circle = (dx * dx + dy * dy) <= (r_outer * r_outer)
+            if in_circle and (abs(dx) < size * 0.16 and abs(dy) < size * 0.16):
+                raw_rows.extend((255, 255, 255, 255))
+            elif in_circle:
+                raw_rows.extend((29, 78, 216, 255))
+            else:
+                raw_rows.extend((15, 23, 42, 255))
+    ihdr = struct.pack("!IIBBBBB", size, size, 8, 6, 0, 0, 0)
+    idat = zlib.compress(bytes(raw_rows), 6)
+    return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
+
+
+ICON_192_PNG = _make_app_icon_png(192)
+ICON_512_PNG = _make_app_icon_png(512)
+
+
+@app.get("/icon-192.png")
+async def get_app_icon_192():
+    return Response(content=ICON_192_PNG, media_type="image/png")
+
+
+@app.get("/icon-512.png")
+async def get_app_icon_512():
+    return Response(content=ICON_512_PNG, media_type="image/png")
+
+
 @app.get("/api/meta")
 async def get_meta():
     return Response(content=META_JSON_BYTES, media_type="application/json")
@@ -2906,15 +2965,15 @@ async def websocket_endpoint(ws: WebSocket):
                     continue
 
                 if action == "TEST_PUSH" and client_id:
-                    asyncio.create_task(
-                        send_web_push_to_users(
-                            [client_id],
-                            title="テスト通知",
-                            body="スマホのプッシュ通知は正常に動作しています！",
-                            tag=f"test-push-{int(time.time())}",
-                            url="/",
-                        )
+                    res = await send_web_push_to_users(
+                        [client_id],
+                        title="テスト通知",
+                        body="スマホのプッシュ通知は正常に動作しています！",
+                        tag=f"test-push-{int(time.time())}",
+                        url="/",
+                        force_show=True,
                     )
+                    await ws.send_text(json.dumps({"type": "TEST_PUSH_RESULT", **res}, ensure_ascii=False))
                     continue
 
                 if action == "GM_GET_ADMIN_DATA" and is_gm_session:
@@ -3226,6 +3285,17 @@ async def websocket_endpoint(ws: WebSocket):
                                 to_client_id=to_cid, to_name=to_name
                             )
                             await broadcast_global_chat()
+                        if to_cid and to_cid != client_id:
+                            preview_txt = text[:80] if text else "画像が送信されました"
+                            asyncio.create_task(
+                                send_web_push_to_users(
+                                    [to_cid],
+                                    title=f"内緒メッセージ（{name}）",
+                                    body=preview_txt,
+                                    tag=f"whisper-{client_id}",
+                                    url="/",
+                                )
+                            )
                     continue
 
                 if action == "CREATE_ROOM":

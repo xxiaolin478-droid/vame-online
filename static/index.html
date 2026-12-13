@@ -3820,13 +3820,15 @@
           '</div>' +
           '<div style="margin-bottom:8px;border-top:1px solid #fde68a;padding-top:6px;">' +
           '<div style="font-size:0.75rem;font-weight:bold;color:#78350f;margin-bottom:4px;">アニメ使用回数の増減（現在 ' + acEntries.length + '作品）</div>' +
-          '<div class="inline-add-row" style="margin-bottom:5px;">' +
-          '<input type="text" id="gmAnimeAdjName" list="gmAnimeDatalist" placeholder="アニメ名を入力..." />' +
+          '<div style="margin-bottom:6px;">' +
+          '<input type="text" id="gmAnimeAdjName" list="gmAnimeDatalist" placeholder="アニメ名を入力..." style="width:100%;margin-bottom:5px;" />' +
           '<datalist id="gmAnimeDatalist">' + animeOptHtml + '</datalist>' +
-          '<input type="number" id="gmAnimeAdjVal" value="1" min="0" max="9999" style="width:66px;" />' +
-          '<button type="button" class="btn btn-outline btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmAdjustAnimeFromInput(this.dataset.uid, \'add\')">+加算</button>' +
-          '<button type="button" class="btn btn-outline btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmAdjustAnimeFromInput(this.dataset.uid, \'sub\')">-減算</button>' +
-          '<button type="button" class="btn btn-accent btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmAdjustAnimeFromInput(this.dataset.uid, \'set\')">設定</button>' +
+          '<div style="display:flex;gap:5px;align-items:center;">' +
+          '<input type="number" id="gmAnimeAdjVal" value="1" min="0" max="9999" style="width:74px;flex:0 0 74px;" />' +
+          '<button type="button" class="btn btn-outline btn-xs" style="width:auto;flex:1;padding:5px 6px;" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmAdjustAnimeFromInput(this.dataset.uid, \'add\')">+加算</button>' +
+          '<button type="button" class="btn btn-outline btn-xs" style="width:auto;flex:1;padding:5px 6px;" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmAdjustAnimeFromInput(this.dataset.uid, \'sub\')">-減算</button>' +
+          '<button type="button" class="btn btn-accent btn-xs" style="width:auto;flex:1;padding:5px 6px;" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmAdjustAnimeFromInput(this.dataset.uid, \'set\')">設定</button>' +
+          '</div>' +
           '</div>' +
           '<div style="display:flex;flex-direction:column;gap:3px;max-height:130px;overflow-y:auto;">' + acRowsHtml + '</div>' +
           '</div>' +
@@ -4531,6 +4533,7 @@
       if (swRegistration) return swRegistration;
       try {
         swRegistration = await navigator.serviceWorker.register("/sw.js");
+        try { await swRegistration.update(); } catch (_) { }
         return swRegistration;
       } catch (e) {
         return null;
@@ -4589,7 +4592,6 @@
       }
       await subscribeWebPush();
       sendSafe({ action: "TEST_PUSH" });
-      alert("テスト通知を送信しました（数秒後にスマホへ届きます）。");
     }
 
     async function unsubscribeWebPush() {
@@ -6029,6 +6031,15 @@
         }
         if (msg.type === "FRIEND_LOGIN_NOTIFY") {
           showFriendLoginToast(msg.name, msg.avatar);
+          return;
+        }
+        if (msg.type === "TEST_PUSH_RESULT") {
+          if (msg.sent > 0) {
+            alert("Web Push送信成功（" + msg.sent + "/" + msg.subCount + "端末）。数秒以内に通知バーへ表示されます。");
+          } else {
+            const reason = (msg.errors && msg.errors.length > 0) ? msg.errors.join(" / ") : "登録端末がありません";
+            alert("Web Push送信できませんでした: " + reason);
+          }
           return;
         }
         if (msg.type === "LIKE_NOTIFY") {

@@ -11,7 +11,8 @@ self.addEventListener("push", (event) => {
     title: "声優カードONLINE",
     body: "新しい通知があります",
     url: "/",
-    tag: "va-push-" + Date.now()
+    tag: "va-push-" + Date.now(),
+    forceShow: false
   };
 
   if (event.data) {
@@ -30,13 +31,13 @@ self.addEventListener("push", (event) => {
       const hasVisibleFocusedClient = clientList.some(
         (c) => c.focused && c.visibilityState === "visible"
       );
-      if (hasVisibleFocusedClient) {
+      if (hasVisibleFocusedClient && !payload.forceShow) {
         return;
       }
       const options = {
         body: payload.body,
-        icon: (payload.icon && !String(payload.icon).startsWith("data:")) ? payload.icon : "/icon.svg",
-        badge: "/icon.svg",
+        icon: (payload.icon && !String(payload.icon).startsWith("data:")) ? payload.icon : "/icon-192.png",
+        badge: "/icon-192.png",
         tag: payload.tag || ("va-push-" + Date.now()),
         renotify: true,
         requireInteraction: true,
