@@ -2067,20 +2067,66 @@ def _pick_mp4_from_fx_video(v: dict) -> str:
     variants = v.get("variants") or []
     mp4s = [
         vr for vr in variants
-        if isinstance(vr, dict) and (vr.get("content_type") == "video/mp4" or ".mp4" in str(vr.get("url", "")))
+        if isinstance(vr, dict)
+        and (vr.get("content_type") == "video/mp4" or ".mp4" in str(vr.get("url", "")).lower())
         and vr.get("url")
+        and ".m3u8" not in str(vr.get("url", "")).lower()
     ]
     if mp4s:
         mp4s.sort(key=lambda x: int(x.get("bitrate") or 0), reverse=True)
         return str(mp4s[0]["url"])[:500]
-    if v.get("url"):
-        return str(v["url"])[:500]
+    raw_u = str(v.get("url") or "")
+    if ".mp4" in raw_u.lower() and ".m3u8" not in raw_u.lower():
+        return raw_u[:500]
     return ""
+
+
+def _fetch_syndication_video(tweet_id: str, headers: dict) -> Dict[str, str]:
+    out = {"imageUrl": "", "videoUrl": ""}
+    try:
+        req2 = urllib.request.Request(f"https://cdn.syndication.twimg.com/tweet-result?id={tweet_id}&token=x", headers=headers)
+        with urllib.request.urlopen(req2, timeout=5) as resp2:
+            data2 = json.loads(resp2.read().decode("utf-8", errors="ignore"))
+            vid = data2.get("video") or {}
+            if isinstance(vid, dict) and vid.get("variants"):
+                mp4s = [
+                    v for v in vid["variants"]
+                    if isinstance(v, dict) and v.get("type") == "video/mp4" and v.get("src") and ".mp4" in str(v.get("src")).lower()
+                ]
+                if mp4s:
+                    out["videoUrl"] = str(mp4s[-1]["src"])[:500]
+                if vid.get("poster"):
+                    out["imageUrl"] = str(vid["poster"])[:500]
+            if not out["videoUrl"]:
+                md = data2.get("mediaDetails") or []
+                if md and isinstance(md[0], dict):
+                    vinfo = md[0].get("video_info") or {}
+                    vvars = [
+                        vr for vr in (vinfo.get("variants") or [])
+                        if isinstance(vr, dict) and vr.get("content_type") == "video/mp4" and vr.get("url")
+                    ]
+                    if vvars:
+                        vvars.sort(key=lambda x: int(x.get("bitrate") or 0), reverse=True)
+                        out["videoUrl"] = str(vvars[0]["url"])[:500]
+                    if not out["imageUrl"] and md[0].get("media_url_https"):
+                        out["imageUrl"] = str(md[0]["media_url_https"])[:500]
+            if not out["imageUrl"] and not out["videoUrl"]:
+                for key in ("photos", "mediaDetails"):
+                    arr = data2.get(key) or []
+                    if arr and isinstance(arr[0], dict) and arr[0].get("type", "photo") == "photo":
+                        u = arr[0].get("media_url_https") or arr[0].get("url")
+                        if u:
+                            out["imageUrl"] = str(u)[:500]
+                            break
+    except Exception:
+        pass
+    return out
 
 
 def _fetch_tweet_media_sync(tweet_user: str, tweet_id: str) -> Dict[str, str]:
     headers = {"User-Agent": "Mozilla/5.0 (compatible; SeiyuCardOnline/1.0)"}
     result = {"imageUrl": "", "videoUrl": ""}
+    is_video_first = False
     # 1. Try FxTwitter API (strictly prioritize 1st media item)
     try:
         req = urllib.request.Request(f"https://api.fxtwitter.com/{tweet_user}/status/{tweet_id}", headers=headers)
@@ -2095,52 +2141,36 @@ def _fetch_tweet_media_sync(tweet_user: str, tweet_id: str) -> Dict[str, str]:
                     result["imageUrl"] = str(first["url"])[:500]
                     return result
                 if first.get("type") in ("video", "gif"):
+                    is_video_first = True
                     vurl = _pick_mp4_from_fx_video(first)
                     if vurl:
                         result["videoUrl"] = vurl
                     if first.get("thumbnail_url"):
                         result["imageUrl"] = str(first["thumbnail_url"])[:500]
-                    if result["videoUrl"] or result["imageUrl"]:
-                        return result
-            photos = media.get("photos") or []
-            if photos and isinstance(photos[0], dict) and photos[0].get("url"):
-                result["imageUrl"] = str(photos[0]["url"])[:500]
-                return result
-            videos = media.get("videos") or []
-            if videos and isinstance(videos[0], dict):
-                v0 = videos[0]
-                vurl = _pick_mp4_from_fx_video(v0)
-                if vurl:
-                    result["videoUrl"] = vurl
-                if v0.get("thumbnail_url"):
-                    result["imageUrl"] = str(v0["thumbnail_url"])[:500]
-                if result["videoUrl"] or result["imageUrl"]:
+            if not is_video_first:
+                photos = media.get("photos") or []
+                if photos and isinstance(photos[0], dict) and photos[0].get("url"):
+                    result["imageUrl"] = str(photos[0]["url"])[:500]
                     return result
+                videos = media.get("videos") or []
+                if videos and isinstance(videos[0], dict):
+                    is_video_first = True
+                    v0 = videos[0]
+                    vurl = _pick_mp4_from_fx_video(v0)
+                    if vurl:
+                        result["videoUrl"] = vurl
+                    if v0.get("thumbnail_url"):
+                        result["imageUrl"] = str(v0["thumbnail_url"])[:500]
     except Exception:
         pass
-    # 2. Fallback: Twitter syndication API
-    try:
-        req2 = urllib.request.Request(f"https://cdn.syndication.twimg.com/tweet-result?id={tweet_id}&token=x", headers=headers)
-        with urllib.request.urlopen(req2, timeout=5) as resp2:
-            data2 = json.loads(resp2.read().decode("utf-8", errors="ignore"))
-            for key in ("photos", "mediaDetails"):
-                arr = data2.get(key) or []
-                if arr and isinstance(arr[0], dict) and arr[0].get("type", "photo") == "photo":
-                    u = arr[0].get("media_url_https") or arr[0].get("url")
-                    if u:
-                        result["imageUrl"] = str(u)[:500]
-                        return result
-            vid = data2.get("video") or {}
-            if isinstance(vid, dict) and vid.get("variants"):
-                mp4s = [v for v in vid["variants"] if isinstance(v, dict) and v.get("type") == "video/mp4" and v.get("src")]
-                if mp4s:
-                    result["videoUrl"] = str(mp4s[-1]["src"])[:500]
-                if vid.get("poster"):
-                    result["imageUrl"] = str(vid["poster"])[:500]
-                if result["videoUrl"] or result["imageUrl"]:
-                    return result
-    except Exception:
-        pass
+
+    # 2. For videos (or fallback), query Twitter syndication API for direct MP4
+    if not result["videoUrl"] or not result["imageUrl"]:
+        syn = _fetch_syndication_video(tweet_id, headers)
+        if not result["videoUrl"] and syn["videoUrl"]:
+            result["videoUrl"] = syn["videoUrl"]
+        if not result["imageUrl"] and syn["imageUrl"]:
+            result["imageUrl"] = syn["imageUrl"]
     return result
 
 

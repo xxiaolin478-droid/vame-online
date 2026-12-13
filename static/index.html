@@ -3205,6 +3205,19 @@
       sendSafe({ action: "CANCEL_ANIME_AD", adId });
     }
 
+    function fallbackAdVideoToThumb(adId) {
+      const wrap = document.getElementById("adVidWrap_" + adId);
+      const ad = (activeAnimeAds || []).find(a => a.adId === adId);
+      if (!wrap || !ad) return;
+      const thumb = ad.imageUrl
+        ? '<img src="' + escapeHtml(ad.imageUrl) + '" alt="' + escapeHtml(ad.animeName || "") + '" referrerpolicy="no-referrer" style="width:100%;height:auto;display:block;opacity:0.85;" />'
+        : '';
+      wrap.innerHTML = '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" style="position:relative;display:block;text-decoration:none;background:#0f172a;">' +
+        thumb +
+        '<div style="padding:10px;text-align:center;color:#ffffff;font-size:0.8rem;font-weight:bold;background:rgba(15,23,42,0.78);">▶ このブラウザでは直接再生できないためXで開く ↗</div>' +
+        '</a>';
+    }
+
     function renderAnimeAds() {
       const sec = document.getElementById("animeAdsSection");
       const container = document.getElementById("animeAdsContainer");
@@ -3231,9 +3244,11 @@
           '<div style="font-size:0.72rem;color:#64748b;">宣伝: ' + escapeHtml(ad.authorName || "") + ' ／ ' + remTxt + '</div>' +
           '</div>' +
           (ad.comment ? '<div style="font-size:0.78rem;color:#334155;background:#f1f5f9;padding:5px 7px;border-radius:5px;">' + escapeHtml(ad.comment) + '</div>' : '') +
-          (ad.videoUrl
-            ? '<div style="border-radius:6px;overflow:hidden;border:1px solid #e2e8f0;background:#0f172a;">' +
-            '<video controls preload="metadata" playsinline referrerpolicy="no-referrer" src="' + escapeHtml(ad.videoUrl) + '" ' + (ad.imageUrl ? ('poster="' + escapeHtml(ad.imageUrl) + '" ') : '') + 'style="width:100%;height:auto;max-height:360px;display:block;"></video>' +
+          ((ad.videoUrl && !String(ad.videoUrl).toLowerCase().includes(".m3u8"))
+            ? '<div id="adVidWrap_' + safeId + '" style="border-radius:6px;overflow:hidden;border:1px solid #e2e8f0;background:#0f172a;">' +
+            '<video controls preload="metadata" playsinline referrerpolicy="no-referrer" src="' + escapeHtml(ad.videoUrl) + '" ' + (ad.imageUrl ? ('poster="' + escapeHtml(ad.imageUrl) + '" ') : '') +
+            'onerror="fallbackAdVideoToThumb(\'' + safeId + '\')" ' +
+            'style="width:100%;height:auto;max-height:360px;display:block;"></video>' +
             '</div>'
             : (ad.imageUrl
               ? '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" title="タップして元のポストを開く" style="display:block;border-radius:6px;overflow:hidden;border:1px solid #e2e8f0;background:#f8fafc;">' +
