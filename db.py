@@ -1773,6 +1773,50 @@ async def save_system_config(cfg: Dict[str, Any]):
     await set_system_kv("system_config", json.dumps(cfg, ensure_ascii=False))
 
 
+async def get_anime_ad_history() -> List[Dict[str, Any]]:
+    raw = await get_system_kv("anime_ad_history")
+    if not raw:
+        return []
+    try:
+        arr = json.loads(raw)
+        return arr if isinstance(arr, list) else []
+    except Exception:
+        return []
+
+
+async def save_anime_ad_history(hist: List[Dict[str, Any]]):
+    await set_system_kv("anime_ad_history", json.dumps(hist[:100], ensure_ascii=False))
+
+
+async def record_anime_ad_history(ad: Dict[str, Any], status: str = "active", ended_at: str = ""):
+    hist = await get_anime_ad_history()
+    ad_id = ad.get("adId", "")
+    likes_cnt = len(ad.get("likes") or [])
+    entry = {
+        "adId": ad_id,
+        "clientId": ad.get("clientId", ""),
+        "authorName": ad.get("authorName", ""),
+        "animeName": ad.get("animeName", ""),
+        "comment": ad.get("comment", ""),
+        "tweetUrl": ad.get("tweetUrl", ""),
+        "createdAt": ad.get("createdAt", ""),
+        "endedAt": ended_at,
+        "status": status,
+        "likesCount": likes_cnt,
+    }
+    replaced = False
+    for i, item in enumerate(hist):
+        if item.get("adId") == ad_id:
+            if not entry["endedAt"] and item.get("endedAt"):
+                entry["endedAt"] = item["endedAt"]
+            hist[i] = entry
+            replaced = True
+            break
+    if not replaced:
+        hist.insert(0, entry)
+    await save_anime_ad_history(hist[:100])
+
+
 async def get_anime_ads() -> List[Dict[str, Any]]:
     raw = await get_system_kv("anime_ads")
     if not raw:
@@ -1782,8 +1826,20 @@ async def get_anime_ads() -> List[Dict[str, Any]]:
         if not isinstance(arr, list):
             return []
         now_ts = int(datetime.datetime.now(datetime.timezone.utc).timestamp())
-        active = [x for x in arr if isinstance(x, dict) and int(x.get("expires_ts", 0) or 0) > now_ts]
-        if len(active) != len(arr):
+        active = []
+        expired = []
+        for x in arr:
+            if not isinstance(x, dict):
+                continue
+            exp = int(x.get("expiresTs", x.get("expires_ts", 0)) or 0)
+            if exp > now_ts:
+                active.append(x)
+            else:
+                expired.append(x)
+        if expired:
+            now_s = now_jst_full()
+            for ex in expired:
+                await record_anime_ad_history(ex, status="expired", ended_at=now_s)
             await save_anime_ads(active)
         return active
     except Exception:

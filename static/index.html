@@ -2078,6 +2078,17 @@
         </div>
       </div>
 
+      <!-- 推しアニメ宣伝コーナー -->
+      <div class="card-box hidden" id="animeAdsSection" style="border-color:#93c5fd;background:#f8fafc;">
+        <div
+          style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+          <h2 style="margin-bottom:0;font-size:0.95rem;color:#1e40af;">推しアニメ宣伝コーナー</h2>
+          <button type="button" class="btn btn-outline btn-xs" style="width:auto;"
+            onclick="openShopModal()">広告を出す（30pt/3時間）</button>
+        </div>
+        <div id="animeAdsContainer" class="anime-ads-grid"></div>
+      </div>
+
       <div class="grid-2" id="setupPanels">
         <!-- ルーム作成 -->
         <div class="card-box">
@@ -2228,17 +2239,6 @@
             </div>
             <div id="featuredDecksList"></div>
           </div>
-        </div>
-
-        <!-- 推しアニメ宣伝コーナー -->
-        <div class="card-box hidden" id="animeAdsSection" style="border-color:#93c5fd;background:#f8fafc;">
-          <div
-            style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
-            <h2 style="margin-bottom:0;font-size:0.95rem;color:#1e40af;">推しアニメ宣伝コーナー</h2>
-            <button type="button" class="btn btn-outline btn-xs" style="width:auto;"
-              onclick="openShopModal()">広告を出す（30pt/3時間）</button>
-          </div>
-          <div id="animeAdsContainer" class="anime-ads-grid"></div>
         </div>
 
         <!-- 部屋一覧から参加 -->
@@ -2666,6 +2666,8 @@
       whisperLogs: [],
       unregisteredLogs: [],
       featuredDecks: [],
+      animeAds: [],
+      animeAdHistory: [],
       rooms: [],
       metrics: {}
     };
@@ -3290,7 +3292,7 @@
       } else if (dm.aiCleared) {
         badgeEl.innerHTML = '<span style="color:#92400e;background:#fef3c7;padding:2px 8px;border-radius:999px;">AI戦達成（+' + dm.pointsEarned + 'pt / 対人戦で残りを獲得可）</span>';
       } else {
-        badgeEl.innerHTML = '<span style="color:#1d4ed8;background:#dbeafe;padding:2px 8px;border-radius:999px;">未達成（いずれか1人を使用）</span>';
+        badgeEl.innerHTML = '<span style="color:#1d4ed8;background:#dbeafe;padding:2px 8px;border-radius:999px;">未達成（手札から出すか場の対象に使用）</span>';
       }
       const multTxt = (dm.pointMultiplier && dm.pointMultiplier > 1) ? (' <strong style="color:#b45309;">[' + dm.pointMultiplier + '倍イベント中！]</strong>') : '';
       noteEl.innerHTML = '報酬: 対人戦 <strong>' + (dm.pvpReward || 30) + 'pt</strong> ／ AI戦 <strong>' + (dm.aiReward || 15) + 'pt</strong>（毎日0:00更新）' + multTxt;
@@ -3305,6 +3307,32 @@
       document.getElementById("shopModalBackdrop").classList.add("hidden");
     }
 
+    function getAdDraft() {
+      try {
+        const d = JSON.parse(localStorage.getItem("va_ad_draft") || "{}");
+        return (d && typeof d === "object") ? d : {};
+      } catch (e) {
+        return {};
+      }
+    }
+
+    function saveAdDraft() {
+      const animeName = document.getElementById("adAnimeNameInput")?.value ?? "";
+      const comment = document.getElementById("adCommentInput")?.value ?? "";
+      const tweetUrl = document.getElementById("adTweetUrlInput")?.value ?? "";
+      localStorage.setItem("va_ad_draft", JSON.stringify({ animeName, comment, tweetUrl }));
+    }
+
+    function clearAdDraft() {
+      localStorage.removeItem("va_ad_draft");
+      const a = document.getElementById("adAnimeNameInput");
+      const c = document.getElementById("adCommentInput");
+      const u = document.getElementById("adTweetUrlInput");
+      if (a) a.value = "";
+      if (c) c.value = "";
+      if (u) u.value = "";
+    }
+
     function renderShopModalBody() {
       const bodyEl = document.getElementById("shopModalBody");
       const badgeEl = document.getElementById("shopModalPointBadge");
@@ -3316,6 +3344,7 @@
       const unlocked = (myProfileData && Array.isArray(myProfileData.unlockedReactions)) ? myProfileData.unlockedReactions : [];
       const hasCheer = ["🎉", "✨", "💯", "🙏"].every(em => unlocked.includes(em));
       const hasEmo = ["😭", "🥺", "🤣", "🤯"].every(em => unlocked.includes(em));
+      const adDraft = getAdDraft();
 
       bodyEl.innerHTML =
         '<div class="replay-section-box">' +
@@ -3323,10 +3352,13 @@
         (sysFlags.adsPaused
           ? '<div style="font-size:0.78rem;color:#b91c1c;background:#fee2e2;padding:7px;border-radius:6px;">' + ((sysFlags.adsAutoPaused && !sysFlags.adsManualPaused) ? '現在、広告枠が満員（8件）のため受付を自動停止しています。8件を下回ると自動で再開します。' : '現在、サーバー負荷・容量対策のため新規の広告受付を一時停止しています。') + '</div>'
           : '<div style="font-size:0.74rem;color:#475569;margin-bottom:6px;">ホーム画面の部屋一覧の上に、X（Twitter）のキービジュアル・ポスト付きで3時間掲載されます（同時1人1件・最大8件）。</div>' +
-          '<div class="form-row"><label>アニメ名（必須・40文字まで）</label><input type="text" id="adAnimeNameInput" maxlength="40" placeholder="例: 葬送のフリーレン" /></div>' +
-          '<div class="form-row"><label>一言コメント（任意・80文字まで）</label><input type="text" id="adCommentInput" maxlength="80" placeholder="例: 第2期最高でした！ぜひ見てください！" /></div>' +
-          '<div class="form-row"><label>X（Twitter）ポストURL（必須）</label><input type="text" id="adTweetUrlInput" placeholder="https://x.com/..." /></div>' +
-          '<button type="button" class="btn btn-primary btn-sm" onclick="submitAnimeAd()">30ptで広告を掲載する</button>'
+          '<div class="form-row"><label>アニメ名（必須・40文字まで）</label><input type="text" id="adAnimeNameInput" maxlength="40" placeholder="例: 葬送のフリーレン" value="' + escapeHtml(adDraft.animeName || "") + '" oninput="saveAdDraft()" /></div>' +
+          '<div class="form-row"><label>一言コメント（任意・80文字まで）</label><input type="text" id="adCommentInput" maxlength="80" placeholder="例: 第2期最高でした！ぜひ見てください！" value="' + escapeHtml(adDraft.comment || "") + '" oninput="saveAdDraft()" /></div>' +
+          '<div class="form-row"><label>X（Twitter）ポストURL（必須）</label><input type="text" id="adTweetUrlInput" placeholder="https://x.com/..." value="' + escapeHtml(adDraft.tweetUrl || "") + '" oninput="saveAdDraft()" /></div>' +
+          '<div style="display:flex;gap:6px;align-items:center;">' +
+          '<button type="button" class="btn btn-primary btn-sm" style="flex:1;" onclick="submitAnimeAd()">30ptで広告を掲載する</button>' +
+          '<button type="button" class="btn btn-outline btn-xs" style="width:auto;" onclick="clearAdDraft()">下書き消去</button>' +
+          '</div>'
         ) +
         '</div>' +
         '<div class="replay-section-box" style="margin-bottom:0;">' +
@@ -4423,17 +4455,17 @@
           '</div>' +
           '<div style="display:flex;flex-direction:column;gap:3px;max-height:130px;overflow-y:auto;">' + acRowsHtml + '</div>' +
           '</div>' +
+          '<div style="border-top:1px solid #fde68a;padding-top:6px;margin-bottom:6px;">' +
+          '<div style="font-size:0.74rem;font-weight:bold;color:#78350f;margin-bottom:4px;">ポイント管理（現在: ' + (prof.points || 0) + ' pt）</div>' +
+          '<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">' +
+          '<input type="number" id="gmPointDeltaInput" value="30" style="width:76px;padding:3px 6px;font-size:0.78rem;" />' +
+          '<input type="text" id="gmPointReasonInput" placeholder="理由（任意）" style="flex:1;min-width:100px;padding:3px 6px;font-size:0.78rem;" />' +
+          '<button type="button" class="btn btn-primary btn-xs" style="width:auto;" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmAdjustPoints(this.dataset.uid, 1)">付与(+)</button>' +
+          '<button type="button" class="btn btn-danger btn-xs" style="width:auto;" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmAdjustPoints(this.dataset.uid, -1)">剥奪(-)</button>' +
+          '</div>' +
+          '</div>' +
           (!isSelf
-            ? '<div style="border-top:1px solid #fde68a;padding-top:6px;margin-bottom:6px;">' +
-            '<div style="font-size:0.74rem;font-weight:bold;color:#78350f;margin-bottom:4px;">ポイント管理（現在: ' + (prof.points || 0) + ' pt）</div>' +
-            '<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">' +
-            '<input type="number" id="gmPointDeltaInput" value="30" style="width:76px;padding:3px 6px;font-size:0.78rem;" />' +
-            '<input type="text" id="gmPointReasonInput" placeholder="理由（任意）" style="flex:1;min-width:100px;padding:3px 6px;font-size:0.78rem;" />' +
-            '<button type="button" class="btn btn-primary btn-xs" style="width:auto;" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmAdjustPoints(this.dataset.uid, 1)">付与(+)</button>' +
-            '<button type="button" class="btn btn-danger btn-xs" style="width:auto;" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmAdjustPoints(this.dataset.uid, -1)">剥奪(-)</button>' +
-            '</div>' +
-            '</div>' +
-            '<div style="display:flex;gap:6px;flex-wrap:wrap;border-top:1px solid #fde68a;padding-top:6px;">' +
+            ? '<div style="display:flex;gap:6px;flex-wrap:wrap;border-top:1px solid #fde68a;padding-top:6px;">' +
             '<button type="button" class="btn btn-outline btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmTogglePenalty(this.dataset.uid, \'mute\')">' + muteLabel + '</button>' +
             '<button type="button" class="btn btn-danger btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmTogglePenalty(this.dataset.uid, \'ban\')">' + banLabel + '</button>' +
             '<button type="button" class="btn btn-outline btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmKickUser(this.dataset.uid)">部屋から強制キック</button>' +
@@ -4857,6 +4889,27 @@
               '<button type="button" class="btn btn-danger btn-xs" style="width:auto;" onclick="gmDeleteAnimeAd(\'' + escapeHtml(ad.adId) + '\')">削除</button>' +
               '</div>'
             ).join("")) +
+          '</div>' +
+          '<div class="replay-section-box">' +
+          '<div class="replay-sub-title">推しアニメ広告の履歴（' + ((gmAdminCache.animeAdHistory || []).length) + '件）</div>' +
+          (((gmAdminCache.animeAdHistory || []).length === 0)
+            ? '<div style="font-size:0.76rem;color:#64748b;">広告履歴はまだありません。</div>'
+            : '<div style="max-height:220px;overflow-y:auto;">' + (gmAdminCache.animeAdHistory || []).map(h => {
+              const stMap = { active: "掲載中", expired: "期限切れ", cancelled: "本人取消", gm_deleted: "GM削除" };
+              const stLabel = stMap[h.status] || h.status || "-";
+              const stColor = h.status === "active" ? "#166534" : (h.status === "gm_deleted" ? "#b91c1c" : "#475569");
+              return '<div style="padding:5px 0;border-bottom:1px solid #e2e8f0;font-size:0.75rem;">' +
+                '<div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
+                '<span><strong>' + escapeHtml(h.animeName || "") + '</strong>（' + escapeHtml(h.authorName || "") + '）</span>' +
+                '<span style="font-weight:bold;color:' + stColor + ';">[' + stLabel + '] 👍' + (h.likesCount || 0) + '</span>' +
+                '</div>' +
+                (h.comment ? '<div style="color:#475569;">' + escapeHtml(h.comment) + '</div>' : '') +
+                '<div style="font-size:0.7rem;color:#64748b;">開始: ' + escapeHtml(h.createdAt || "-") +
+                (h.endedAt ? ' ／ 終了: ' + escapeHtml(h.endedAt) : '') +
+                (h.tweetUrl ? ' ／ <a href="' + escapeHtml(h.tweetUrl) + '" target="_blank" rel="noopener noreferrer">Xリンク</a>' : '') +
+                '</div>' +
+                '</div>';
+            }).join("") + '</div>') +
           '</div>' +
           '<div class="replay-section-box">' +
           '<div class="replay-sub-title">アクティブ部屋の強制解散</div>' +
@@ -6584,6 +6637,9 @@
           return;
         }
         if (msg.type === "SHOP_RESULT") {
+          if (msg.ok && msg.adPosted) {
+            clearAdDraft();
+          }
           alert(msg.message || "");
           if (msg.ok && !document.getElementById("shopModalBackdrop").classList.contains("hidden")) {
             renderShopModalBody();
@@ -6694,6 +6750,8 @@
             whisperLogs: msg.whisperLogs || [],
             unregisteredLogs: msg.unregisteredLogs || [],
             featuredDecks: msg.featuredDecks || [],
+            animeAds: msg.animeAds || [],
+            animeAdHistory: msg.animeAdHistory || [],
             rooms: msg.rooms || [],
             metrics: msg.metrics || {}
           };

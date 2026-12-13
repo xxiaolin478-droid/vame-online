@@ -2059,7 +2059,7 @@ def gen_room_id() -> str:
             return rid
 
 
-async def _process_daily_mission_play(room: "GameRoom", client_id: str, hand_card: str, ws: WebSocket, is_gm_session: bool):
+async def _process_daily_mission_play(room: "GameRoom", client_id: str, hand_card: str, field_card: str, ws: WebSocket, is_gm_session: bool):
     try:
         if not client_id or client_id.startswith("ai_"):
             return
@@ -2069,7 +2069,8 @@ async def _process_daily_mission_play(room: "GameRoom", client_id: str, hand_car
             return
         today_s = db.today_jst_date()
         pickups = get_daily_pickup_actors(today_s)
-        if hand_card not in pickups:
+        matched_actors = [c for c in (hand_card, field_card) if c and c in pickups]
+        if not matched_actors:
             return
         user_rec = await db.get_or_create_user(client_id)
         st = user_rec.setdefault("stats", {})
@@ -2092,8 +2093,9 @@ async def _process_daily_mission_play(room: "GameRoom", client_id: str, hand_car
         earned_today = int(dm.get("points_earned", 0) or 0)
         delta_pt = max(0, target_pt - earned_today)
         actors_list = list(dm.get("cleared_actors", []) or [])
-        if hand_card not in actors_list:
-            actors_list.append(hand_card)
+        for ma in matched_actors:
+            if ma not in actors_list:
+                actors_list.append(ma)
         dm["cleared_actors"] = actors_list
         if is_pvp:
             dm["pvp_cleared"] = True
@@ -2115,7 +2117,7 @@ async def _process_daily_mission_play(room: "GameRoom", client_id: str, hand_car
             mode_lbl = "対人戦" if is_pvp else "AI戦"
             await ws.send_text(json.dumps({
                 "type": "DAILY_MISSION_CLEAR",
-                "actor": hand_card,
+                "actor": " / ".join(dict.fromkeys(matched_actors)),
                 "pointsAdded": delta_pt,
                 "totalPoints": st["points"],
                 "modeLabel": mode_lbl,
@@ -3284,8 +3286,11 @@ async def websocket_endpoint(ws: WebSocket):
                     ad_id = str(data.get("adId", "")).strip()
                     if ad_id:
                         ads = await db.get_anime_ads()
+                        deleted_ads = [a for a in ads if a.get("adId") == ad_id]
                         new_ads = [a for a in ads if a.get("adId") != ad_id]
-                        if len(new_ads) != len(ads):
+                        if deleted_ads:
+                            for da in deleted_ads:
+                                await db.record_anime_ad_history(da, status="gm_deleted", ended_at=db.now_jst_full())
                             await db.save_anime_ads(new_ads)
                             await broadcast_anime_ads()
                     continue
@@ -3313,6 +3318,10 @@ async def websocket_endpoint(ws: WebSocket):
                             break
                     if changed:
                         await db.save_anime_ads(ads)
+                        for a in ads:
+                            if a.get("adId") == ad_id:
+                                await db.record_anime_ad_history(a, status="active")
+                                break
                         await broadcast_anime_ads()
                     continue
 
@@ -3323,8 +3332,11 @@ async def websocket_endpoint(ws: WebSocket):
                     if not ad_id:
                         continue
                     ads = await db.get_anime_ads()
+                    cancelled = [a for a in ads if (a.get("adId") == ad_id and a.get("clientId") == client_id)]
                     new_ads = [a for a in ads if not (a.get("adId") == ad_id and a.get("clientId") == client_id)]
-                    if len(new_ads) != len(ads):
+                    if cancelled:
+                        for ca in cancelled:
+                            await db.record_anime_ad_history(ca, status="cancelled", ended_at=db.now_jst_full())
                         await db.save_anime_ads(new_ads)
                         await broadcast_anime_ads()
                         await ws.send_text(json.dumps({
@@ -3443,6 +3455,7 @@ async def websocket_endpoint(ws: WebSocket):
                     }
                     ads.insert(0, ad_rec)
                     await db.save_anime_ads(ads)
+                    await db.record_anime_ad_history(ad_rec, status="active")
                     await broadcast_anime_ads()
 
                     friends_data = await build_friends_detail_list(user_rec)
@@ -3455,6 +3468,7 @@ async def websocket_endpoint(ws: WebSocket):
                     await ws.send_text(json.dumps({
                         "type": "SHOP_RESULT",
                         "ok": True,
+                        "adPosted": True,
                         "message": f"「{anime_name}」の推しアニメ広告を3時間掲載しました！（-{ANIME_AD_COST}pt）",
                     }, ensure_ascii=False))
                     continue
@@ -3476,6 +3490,7 @@ async def websocket_endpoint(ws: WebSocket):
                                 "unregisteredLogs": unreg_logs,
                                 "featuredDecks": f_decks,
                                 "animeAds": await db.get_anime_ads(),
+                                "animeAdHistory": await db.get_anime_ad_history(),
                                 "rooms": get_room_list_data(viewer_id=client_id, is_gm=True),
                                 "metrics": get_server_metrics(),
                             },
@@ -4130,7 +4145,7 @@ async def websocket_endpoint(ws: WebSocket):
                         current_room.used_anime.add(anime)
                         p["usedAnime"].append(anime)
                         current_room._track_human_play(client_id, hand_card, target, anime)
-                        asyncio.create_task(_process_daily_mission_play(current_room, client_id, hand_card, ws, is_gm_session))
+                        await _process_daily_mission_play(current_room, client_id, hand_card, target, ws, is_gm_session)
 
                         if anime not in get_db_common_animes(hand_card, target):
                             asyncio.create_task(db.add_unregistered_log(hand_card, target, anime, p["name"]))
@@ -4160,7 +4175,7 @@ async def websocket_endpoint(ws: WebSocket):
                             current_room.used_anime.add(anime)
                             p["usedAnime"].append(anime)
                             current_room._track_human_play(client_id, hand_card, target, anime)
-                            asyncio.create_task(_process_daily_mission_play(current_room, client_id, hand_card, ws, is_gm_session))
+                            await _process_daily_mission_play(current_room, client_id, hand_card, target, ws, is_gm_session)
 
                         current_room.field[field_idx] = hand_card
                         current_room.last_changed_field_idx = field_idx
