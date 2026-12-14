@@ -2130,7 +2130,7 @@
           <div class="form-row" style="background:#f8fafc;padding:7px 9px;border:1px solid #cbd5e1;border-radius:5px;">
             <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;color:#1e293b;">
               <input type="checkbox" id="friendsOnlyRoomCheck" style="width:auto;" />
-              <span>フレンド限定ルーム（フレンド同士のみ入室可能）</span>
+              <span>フレンド限定ルーム</span>
             </label>
           </div>
 
@@ -3352,7 +3352,7 @@
 
     function cancelMyChatMsg(msgId, isGlobal) {
       if (!msgId) return;
-      if (!confirm("このメッセージを取り消しますか？（※GMからは確認可能です）")) return;
+      if (!confirm("このメッセージを取り消しますか？")) return;
       sendSafe({ action: "CANCEL_CHAT_MSG", msgId, isGlobal: (isGlobal === true || isGlobal === "true") });
     }
 
@@ -5692,7 +5692,7 @@
         const prev = homeSel.value;
         const opts = [
           '<option value="">全員に公開</option>',
-          '<option value="__GM__" data-name="GM">GMへ送信（運営連絡）</option>'
+          '<option value="__GM__" data-name="GM">GMへ送信</option>'
         ];
         const seenIds = new Set();
         (onlineUsersList || []).forEach(u => {
@@ -5706,7 +5706,7 @@
           const fid = f.clientId || f.id || "";
           if (fid && fid !== clientId && !seenIds.has(fid)) {
             seenIds.add(fid);
-            const stLbl = f.isOnline ? "オンライン" : "フレンド/オフライン";
+            const stLbl = f.isOnline ? "" : "";
             opts.push('<option value="' + escapeHtml(fid) + '" data-name="' + escapeHtml(f.name) + '">個別: ' + escapeHtml(f.name) + '（' + stLbl + '）</option>');
           }
         });
@@ -5720,7 +5720,7 @@
         const prev = sel.value;
         const opts = [
           '<option value="">ルーム全員に公開</option>',
-          '<option value="__GM__" data-name="GM">GMへ送信（運営連絡）</option>'
+          '<option value="__GM__" data-name="GM">GMへ送信</option>'
         ];
         if (state && state.lobbyHumans) {
           state.lobbyHumans.forEach(h => {
