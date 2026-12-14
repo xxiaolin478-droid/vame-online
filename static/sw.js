@@ -37,7 +37,7 @@ self.addEventListener("push", (event) => {
       const options = {
         body: payload.body,
         icon: (payload.icon && !String(payload.icon).startsWith("data:")) ? payload.icon : "/icon-192.png",
-        badge: "/icon-192.png",
+        badge: "/badge-96.png",
         tag: payload.tag || ("va-push-" + Date.now()),
         renotify: true,
         requireInteraction: true,
