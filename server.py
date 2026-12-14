@@ -307,10 +307,8 @@ async def background_maintenance_loop():
     while True:
         await asyncio.sleep(600)
         try:
-            before_len = len(global_chat_messages)
-            prune_expired_global_chat()
-            if len(global_chat_messages) != before_len:
-                await broadcast_global_chat()
+            await db.prune_old_chats()
+            await ensure_daily_pickup_actors(db.today_jst_date())
         except Exception:
             pass
 
@@ -330,6 +328,7 @@ async def background_maintenance_loop():
 @app.on_event("startup")
 async def on_startup():
     await db.init_db()
+    await ensure_daily_pickup_actors(db.today_jst_date())
     if WEBPUSH_ENABLED and not (os.environ.get("VAPID_PUBLIC_KEY", "").strip() and os.environ.get("VAPID_PRIVATE_KEY", "").strip()):
         try:
             stored_vk = await db.get_system_kv("vapid_keys")
@@ -369,8 +368,8 @@ async def health_check():
 
 
 connected_users: Dict[str, dict] = {}
-global_chat_messages: List[dict] = []
 disconnect_timers: Dict[str, asyncio.Task] = {}
+_daily_pickup_cache: Dict[str, List[str]] = {}
 
 
 def cancel_disconnect_timer(client_id: str):
@@ -387,12 +386,6 @@ def now_jst_str() -> str:
 def now_jst_full_str() -> str:
     jst = datetime.timezone(datetime.timedelta(hours=9))
     return datetime.datetime.now(jst).strftime("%Y-%m-%d %H:%M:%S")
-
-
-def prune_expired_global_chat():
-    cutoff = time.time() - GLOBAL_CHAT_TTL_SECONDS
-    while global_chat_messages and global_chat_messages[0].get("ts", 0) < cutoff:
-        global_chat_messages.pop(0)
 
 
 def record_whisper_audit(
@@ -419,7 +412,7 @@ def record_whisper_audit(
         whisper_audit_logs.pop(0)
 
 
-def add_global_chat(
+async def add_global_chat(
     client_id: str,
     name: str,
     avatar: str,
@@ -429,47 +422,53 @@ def add_global_chat(
     to_client_id: str = "",
     to_name: str = "",
 ):
-    prune_expired_global_chat()
-    msg_id = f"gchat_{''.join(random.choices(string.ascii_lowercase + string.digits, k=8))}"
-    global_chat_messages.append({
-        "msgId": msg_id,
-        "clientId": client_id,
-        "name": name,
-        "avatar": avatar,
-        "text": text,
-        "images": (images or [])[:2],
-        "isSystem": is_system,
-        "toClientId": to_client_id,
-        "toName": to_name,
-        "time": now_jst_str(),
-        "ts": time.time(),
-        "reactions": {},
-    })
+    now_ts = time.time()
+    t_str = now_jst_str()
     if to_client_id:
-        record_whisper_audit(
-            "ロビー全体", client_id, name, to_client_id, to_name, text, len(images or [])
+        msg_id = f"dchat_{''.join(random.choices(string.ascii_lowercase + string.digits, k=8))}"
+        await db.add_direct_chat_msg(
+            msg_id, client_id, name, avatar, to_client_id, to_name, text, images or [], t_str, now_ts, channel="ロビー"
         )
-    if len(global_chat_messages) > 80:
-        global_chat_messages.pop(0)
+        record_whisper_audit(
+            "ロビーチャット", client_id, name, to_client_id, to_name, text, len(images or [])
+        )
+    else:
+        msg_id = f"gchat_{''.join(random.choices(string.ascii_lowercase + string.digits, k=8))}"
+        await db.add_lobby_chat_msg(
+            msg_id, client_id, name, avatar, text, images or [], is_system, t_str, now_ts
+        )
 
 
 def filter_chat_for_client(messages: List[dict], client_id: str) -> List[dict]:
     is_gm = bool(connected_users.get(client_id, {}).get("is_gm", False))
-    res = []
+    public_msgs = []
+    direct_by_pair: Dict[str, List[dict]] = {}
     for m in messages:
+        if m.get("isDeleted") and not is_gm:
+            continue
         to_cid = m.get("toClientId", "")
-        if not to_cid or to_cid == client_id or m.get("clientId") == client_id or is_gm:
-            res.append(m)
-    return res[-80:]
+        if not to_cid:
+            public_msgs.append(m)
+        elif to_cid == client_id or m.get("clientId") == client_id or is_gm:
+            a, b = sorted([str(m.get("clientId", "")), str(to_cid)])
+            pk = f"{a}::{b}"
+            direct_by_pair.setdefault(pk, []).append(m)
+    kept_public = public_msgs[-80:]
+    kept_direct = []
+    for arr in direct_by_pair.values():
+        kept_direct.extend(arr[-30:])
+    merged = kept_public + kept_direct
+    merged.sort(key=lambda x: (float(x.get("ts", 0) or 0), str(x.get("msgId", ""))))
+    return merged
 
 
 async def broadcast_global_chat():
-    prune_expired_global_chat()
     for cid, u in list(connected_users.items()):
         ws = u.get("ws")
         if ws:
             try:
-                visible = filter_chat_for_client(global_chat_messages, cid)
+                is_gm = bool(u.get("is_gm", False))
+                visible = await db.get_chat_for_user(cid, is_gm=is_gm)
                 await ws.send_text(
                     json.dumps(
                         {"type": "GLOBAL_CHAT_UPDATE", "chatMessages": visible},
@@ -480,11 +479,54 @@ async def broadcast_global_chat():
                 pass
 
 
-def get_daily_pickup_actors(jst_date_str: str) -> List[str]:
+def _eligible_daily_pool() -> List[str]:
     if not all_actors:
         return []
     pool_10plus = [a for a in all_actors if len(actor_total_coactors.get(a, set())) >= 10]
-    pool = pool_10plus if len(pool_10plus) >= 5 else list(all_actors)
+    return pool_10plus if len(pool_10plus) >= 5 else list(all_actors)
+
+
+async def ensure_daily_pickup_actors(jst_date_str: str) -> List[str]:
+    if jst_date_str in _daily_pickup_cache and _daily_pickup_cache[jst_date_str]:
+        return _daily_pickup_cache[jst_date_str]
+    pool = _eligible_daily_pool()
+    if len(pool) <= 5:
+        _daily_pickup_cache[jst_date_str] = list(pool)
+        return list(pool)
+
+    st = await db.get_daily_pickup_state()
+    if st.get("date") == jst_date_str and len(st.get("pickups", [])) == 5:
+        _daily_pickup_cache[jst_date_str] = list(st["pickups"])
+        return list(st["pickups"])
+
+    pool_set = set(pool)
+    rem = [a for a in (st.get("remaining") or []) if a in pool_set]
+    rng = random.Random(f"va_daily_{jst_date_str}_{len(rem)}")
+    picked: List[str] = []
+    if len(rem) >= 5:
+        picked = rng.sample(rem, 5)
+        picked_set = set(picked)
+        rem = [a for a in rem if a not in picked_set]
+    else:
+        picked = list(rem)
+        picked_set = set(picked)
+        fresh = [a for a in pool if a not in picked_set]
+        need = 5 - len(picked)
+        extra = rng.sample(fresh, min(need, len(fresh)))
+        picked.extend(extra)
+        picked_set.update(extra)
+        rem = [a for a in pool if a not in picked_set]
+
+    await db.save_daily_pickup_state({"date": jst_date_str, "pickups": picked, "remaining": rem})
+    _daily_pickup_cache.clear()
+    _daily_pickup_cache[jst_date_str] = picked
+    return picked
+
+
+def get_daily_pickup_actors(jst_date_str: str) -> List[str]:
+    if jst_date_str in _daily_pickup_cache and _daily_pickup_cache[jst_date_str]:
+        return _daily_pickup_cache[jst_date_str]
+    pool = _eligible_daily_pool()
     if len(pool) <= 5:
         return list(pool)
     rng = random.Random(f"va_daily_{jst_date_str}")
@@ -1198,13 +1240,19 @@ class GameRoom:
             "toClientId": to_client_id,
             "toName": to_name,
             "time": now_jst_str(),
+            "ts": time.time(),
             "reactions": {},
+            "isDeleted": False,
         })
         if to_client_id:
             record_whisper_audit(
                 f"部屋「{self.room_name}」", client_id, name, to_client_id, to_name, text, len(images or [])
             )
-        if len(self.chat_messages) > 80:
+            asyncio.create_task(db.add_direct_chat_msg(
+                msg_id, client_id, name, avatar, to_client_id, to_name, text, images or [], now_jst_str(), time.time(),
+                channel=f"部屋「{self.room_name}」"
+            ))
+        if len(self.chat_messages) > 250:
             self.chat_messages.pop(0)
 
     def add_log(self, msg: str, actor_id: str = "", actor_name: str = ""):
@@ -2047,11 +2095,13 @@ class GameRoom:
                             val = -100
                         discard_scores.append((val, idx_c))
                     discard_scores.sort()
-                    hand.pop(discard_scores[0][1])
+                    discarded = hand.pop(discard_scores[0][1])
                     drawn = self.draw_card()
                     if drawn:
                         hand.append(drawn)
-                act_msg = f"{p['name']}: パスして手札を1枚交換"
+                    act_msg = f"{p['name']}: {discarded} を捨てて1枚交換"
+                else:
+                    act_msg = f"{p['name']}: パスして手札を1枚交換"
                 self.add_log(act_msg)
                 self.set_last_snapshot_action(act_msg)
 
@@ -2212,7 +2262,7 @@ async def _process_daily_mission_play(room: "GameRoom", client_id: str, hand_car
         if len(room.voice_actors) < 200:
             return
         today_s = db.today_jst_date()
-        pickups = get_daily_pickup_actors(today_s)
+        pickups = await ensure_daily_pickup_actors(today_s)
         matched_actors = [c for c in (hand_card, field_card) if c and c in pickups]
         if not matched_actors:
             return
@@ -2258,7 +2308,8 @@ async def _process_daily_mission_play(room: "GameRoom", client_id: str, hand_car
                 "friendsData": friends_data,
                 "isGM": is_gm_session,
             }, ensure_ascii=False))
-            mode_lbl = "対人戦" if is_pvp else "AI戦"
+            has_ai = any(pl.get("isAI") and not pl.get("isGhostSub") for pl in room.players)
+            mode_lbl = "対人戦" if is_pvp else ("AI戦" if has_ai else "1人プレイ")
             await ws.send_text(json.dumps({
                 "type": "DAILY_MISSION_CLEAR",
                 "actor": " / ".join(dict.fromkeys(matched_actors)),
@@ -2568,8 +2619,42 @@ def _make_app_icon_png(size: int) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
 
 
+def _make_badge_png(size: int = 96) -> bytes:
+    import struct
+    import zlib
+
+    def _chunk(tag: bytes, data: bytes) -> bytes:
+        return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xFFFFFFFF)
+
+    raw_rows = bytearray()
+    g_start = size * 0.14
+    g_span = size * 0.72
+    for y in range(size):
+        raw_rows.append(0)
+        for x in range(size):
+            is_koe = False
+            if g_start <= x < g_start + g_span and g_start <= y < g_start + g_span:
+                gx = int((x - g_start) / g_span * 16)
+                gy = int((y - g_start) / g_span * 16)
+                if 0 <= gx < 16 and 0 <= gy < 16 and _KOE_GLYPH_16[gy][gx] == "#":
+                    is_koe = True
+            if is_koe:
+                raw_rows.extend((255, 255, 255, 255))
+            else:
+                raw_rows.extend((0, 0, 0, 0))
+    ihdr = struct.pack("!IIBBBBB", size, size, 8, 6, 0, 0, 0)
+    idat = zlib.compress(bytes(raw_rows), 6)
+    return b"\x89PNG\r\n\x1a\n" + _chunk(b"IHDR", ihdr) + _chunk(b"IDAT", idat) + _chunk(b"IEND", b"")
+
+
 ICON_192_PNG = _make_app_icon_png(192)
 ICON_512_PNG = _make_app_icon_png(512)
+BADGE_96_PNG = _make_badge_png(96)
+
+
+@app.get("/badge-96.png")
+async def get_badge_icon_96():
+    return Response(content=BADGE_96_PNG, media_type="image/png")
 
 
 @app.get("/icon-192.png")
@@ -2756,7 +2841,7 @@ async def websocket_endpoint(ws: WebSocket):
                         "is_gm": is_gm_session,
                     }
 
-                    prune_expired_global_chat()
+                    await ensure_daily_pickup_actors(db.today_jst_date())
                     friends_data = await build_friends_detail_list(user_rec)
                     await ws.send_text(
                         json.dumps(
@@ -2788,7 +2873,7 @@ async def websocket_endpoint(ws: WebSocket):
                     )
                     await ws.send_text(
                         json.dumps(
-                            {"type": "GLOBAL_CHAT_UPDATE", "chatMessages": filter_chat_for_client(global_chat_messages, client_id)},
+                            {"type": "GLOBAL_CHAT_UPDATE", "chatMessages": await db.get_chat_for_user(client_id, is_gm=is_gm_session)},
                             ensure_ascii=False,
                         )
                     )
@@ -3199,28 +3284,19 @@ async def websocket_endpoint(ws: WebSocket):
                         u_rec_r = await db.get_or_create_user(client_id)
                         unlocked_r = set(u_rec_r.get("stats", {}).get("unlocked_reactions", []) or [])
                         if emoji not in unlocked_r:
-                            pool_msgs = global_chat_messages if is_global else (current_room.chat_messages if current_room else [])
-                            existing_m = next((m for m in pool_msgs if m.get("msgId") == mid), None)
-                            if not existing_m or emoji not in (existing_m.get("reactions") or {}):
-                                continue
-                        continue
+                            if not is_global and current_room:
+                                existing_m = next((m for m in current_room.chat_messages if m.get("msgId") == mid), None)
+                                if not existing_m or emoji not in (existing_m.get("reactions") or {}):
+                                    continue
+                            elif is_global:
+                                g_msgs = await db.get_chat_for_user(client_id, is_gm=is_gm_session)
+                                existing_m = next((m for m in g_msgs if m.get("msgId") == mid), None)
+                                if not existing_m or emoji not in (existing_m.get("reactions") or {}):
+                                    continue
                     if is_global:
-                        target_msg = next((m for m in global_chat_messages if m.get("msgId") == mid), None)
-                        if target_msg and not target_msg.get("isSystem"):
-                            reacts = target_msg.setdefault("reactions", {})
-                            users_arr = reacts.setdefault(emoji, [])
-                            r_names = target_msg.setdefault("reactionNames", {})
-                            rx_uname = (connected_users.get(client_id, {}) or {}).get("name") or "プレイヤー"
-                            if client_id in users_arr:
-                                users_arr.remove(client_id)
-                                if not users_arr:
-                                    reacts.pop(emoji, None)
-                                still_used = any(client_id in arr for arr in reacts.values())
-                                if not still_used:
-                                    r_names.pop(client_id, None)
-                            else:
-                                users_arr.append(client_id)
-                                r_names[client_id] = rx_uname
+                        rx_uname = (connected_users.get(client_id, {}) or {}).get("name") or "プレイヤー"
+                        ok_rx = await db.toggle_chat_msg_reaction(mid, client_id, rx_uname, emoji)
+                        if ok_rx:
                             await broadcast_global_chat()
                     elif current_room:
                         target_msg = next((m for m in current_room.chat_messages if m.get("msgId") == mid), None)
@@ -3716,6 +3792,8 @@ async def websocket_endpoint(ws: WebSocket):
                                 "featuredDecks": f_decks,
                                 "animeAds": await db.get_anime_ads(),
                                 "animeAdHistory": await db.get_anime_ad_history(),
+                                "tempActorLogs": await db.get_temp_actor_logs(),
+                                "chatArchive7d": await db.get_gm_chat_archive_7d(),
                                 "rooms": get_room_list_data(viewer_id=client_id, is_gm=True),
                                 "metrics": get_server_metrics(),
                             },
@@ -3727,7 +3805,7 @@ async def websocket_endpoint(ws: WebSocket):
                 if action == "GM_ANNOUNCEMENT" and is_gm_session:
                     ann_text = str(data.get("text", "")).strip()[:300]
                     if ann_text:
-                        add_global_chat("gm", "GM運営通知", "", f"【運営お知らせ】{ann_text}", is_system=False)
+                        await add_global_chat("gm", "GM運営通知", "", f"【運営お知らせ】{ann_text}", is_system=False)
                         await broadcast_global_chat()
                         for r in list(rooms.values()):
                             r.add_chat("gm", "GM運営通知", "", f"【運営お知らせ】{ann_text}", is_system=False)
@@ -3751,8 +3829,37 @@ async def websocket_endpoint(ws: WebSocket):
                 if action == "GM_DELETE_GLOBAL_CHAT" and is_gm_session:
                     target_mid = str(data.get("msgId", "")).strip()
                     if target_mid:
-                        global_chat_messages[:] = [m for m in global_chat_messages if m.get("msgId") != target_mid]
+                        await db.cancel_chat_msg(target_mid, client_id, is_gm=True)
                         await broadcast_global_chat()
+                    continue
+
+                if action == "CANCEL_CHAT_MSG":
+                    if not client_id:
+                        continue
+                    target_mid = str(data.get("msgId", "")).strip()
+                    is_global_flag = bool(data.get("isGlobal", False))
+                    if not target_mid:
+                        continue
+                    if is_global_flag:
+                        ok_del = await db.cancel_chat_msg(target_mid, client_id, is_gm=is_gm_session)
+                        if ok_del:
+                            await broadcast_global_chat()
+                    elif current_room:
+                        target_m = next((m for m in current_room.chat_messages if m.get("msgId") == target_mid), None)
+                        if target_m and (is_gm_session or target_m.get("clientId") == client_id):
+                            target_m["isDeleted"] = True
+                            target_m["deletedBy"] = client_id
+                            if target_m.get("toClientId"):
+                                await db.cancel_chat_msg(target_mid, client_id, is_gm=is_gm_session)
+                            await current_room.broadcast_chat_only()
+                    continue
+
+                if action == "GET_GLOBAL_RANKINGS":
+                    rankings = await db.get_global_usage_rankings(limit=30)
+                    await ws.send_text(json.dumps({
+                        "type": "GLOBAL_RANKINGS_DATA",
+                        "rankings": rankings,
+                    }, ensure_ascii=False))
                     continue
 
                 if action == "GM_DELETE_ROOM_CHAT" and is_gm_session and current_room:
@@ -3972,16 +4079,23 @@ async def websocket_endpoint(ws: WebSocket):
 
                     to_cid = str(data.get("toClientId", "")).strip()
                     to_name = ""
-                    if to_cid:
-                        to_name = connected_users.get(to_cid, {}).get("name") or str(data.get("toName", "相手")).strip()
+                    if to_cid and to_cid != "__GM__":
+                        to_name = connected_users.get(to_cid, {}).get("name") or str(data.get("toName", "")).strip()
+                        if not to_name:
+                            t_rec = await db.get_user_if_exists(to_cid)
+                            to_name = (t_rec or {}).get("name") or "相手"
 
                     if text or images:
                         u = connected_users.get(client_id, {})
                         name = u.get("name") or data.get("playerName", "プレイヤー")
                         avatar = u.get("avatar", "")
 
-                        if text.lower().startswith("@gm ") or text.lower() == "@gm" or text.startswith("＠GM ") or text.startswith("＠gm "):
-                            gm_body = text[3:].strip() if len(text) > 3 else ""
+                        is_gm_target = (to_cid == "__GM__") or text.lower().startswith("@gm ") or text.lower() == "@gm" or text.startswith("＠GM ") or text.startswith("＠gm ")
+                        if is_gm_target:
+                            if to_cid == "__GM__":
+                                gm_body = text.strip()
+                            else:
+                                gm_body = text[3:].strip() if len(text) > 3 else ""
                             if gm_body:
                                 await db.add_gm_message(client_id, name, gm_body)
                                 await ws.send_text(
@@ -4018,17 +4132,17 @@ async def websocket_endpoint(ws: WebSocket):
                             )
                             await current_room.broadcast_chat_only()
                         else:
-                            add_global_chat(
+                            await add_global_chat(
                                 client_id, name, avatar, text, images=images, is_system=False,
                                 to_client_id=to_cid, to_name=to_name
                             )
                             await broadcast_global_chat()
-                        if to_cid and to_cid != client_id:
+                        if to_cid and to_cid != client_id and to_cid != "__GM__":
                             preview_txt = text[:80] if text else "画像が送信されました"
                             asyncio.create_task(
                                 send_web_push_to_users(
                                     [to_cid],
-                                    title=f"内緒メッセージ（{name}）",
+                                    title=f"個別メッセージ（{name}）",
                                     body=preview_txt,
                                     tag=f"whisper-{client_id}",
                                     url="/",
@@ -4120,6 +4234,10 @@ async def websocket_endpoint(ws: WebSocket):
                     })
                     f_note = "（フレンド限定）" if room.friends_only else ""
                     room.add_chat("system", "システム", "", f"{name} さんがルームを作成・入室しました{f_note}", is_system=True)
+                    base_actor_set = set(all_actors)
+                    custom_only = [ca for ca in (settings.get("customActors") or []) if ca and ca not in base_actor_set]
+                    if custom_only:
+                        asyncio.create_task(db.record_temp_actors(custom_only, room_name, name))
                     rooms[rid] = room
                     current_room = room
                     connected_users[client_id] = {
@@ -4307,6 +4425,10 @@ async def websocket_endpoint(ws: WebSocket):
                                     })
                                 new_s["aiList"] = cleaned_ai
 
+                            base_actor_set = set(all_actors)
+                            custom_only = [ca for ca in (new_s.get("customActors") or []) if ca and ca not in base_actor_set]
+                            if custom_only:
+                                asyncio.create_task(db.record_temp_actors(custom_only, current_room.room_name, (connected_users.get(client_id) or {}).get("name", "")))
                             changed = current_room.update_settings(new_s)
                             if changed:
                                 current_room.add_chat("system", "システム", "", "ホストが次戦のルール・使用カード設定を更新しました", is_system=True)
@@ -4370,6 +4492,8 @@ async def websocket_endpoint(ws: WebSocket):
                         current_room.used_anime.add(anime)
                         p["usedAnime"].append(anime)
                         current_room._track_human_play(client_id, hand_card, target, anime)
+                        if len(current_room.voice_actors) >= 200:
+                            asyncio.create_task(db.record_global_usage({anime: 1} if anime else {}, {hand_card: 1, target: 1}))
                         await _process_daily_mission_play(current_room, client_id, hand_card, target, ws, is_gm_session)
 
                         if anime not in get_db_common_animes(hand_card, target):
@@ -4400,6 +4524,8 @@ async def websocket_endpoint(ws: WebSocket):
                             current_room.used_anime.add(anime)
                             p["usedAnime"].append(anime)
                             current_room._track_human_play(client_id, hand_card, target, anime)
+                            if len(current_room.voice_actors) >= 200:
+                                asyncio.create_task(db.record_global_usage({anime: 1} if anime else {}, {hand_card: 1, target: 1}))
                             await _process_daily_mission_play(current_room, client_id, hand_card, target, ws, is_gm_session)
 
                         current_room.field[field_idx] = hand_card

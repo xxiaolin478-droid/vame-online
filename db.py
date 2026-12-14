@@ -236,6 +236,9 @@ def _empty_local_db() -> Dict[str, Any]:
         "unregistered_logs": [],
         "featured_decks": [],
         "push_subscriptions": {},
+        "lobby_chat_messages": [],
+        "direct_chat_messages": [],
+        "system_kv": {},
     }
 
 
@@ -248,6 +251,9 @@ def _normalize_local_db(data: Any) -> Dict[str, Any]:
     data.setdefault("unregistered_logs", [])
     data.setdefault("featured_decks", [])
     data.setdefault("push_subscriptions", {})
+    data.setdefault("lobby_chat_messages", [])
+    data.setdefault("direct_chat_messages", [])
+    data.setdefault("system_kv", {})
     return data
 
 
@@ -402,6 +408,51 @@ async def init_db():
                             key TEXT PRIMARY KEY,
                             value TEXT NOT NULL
                         );
+                    """)
+                    await cur.execute("""
+                        CREATE TABLE IF NOT EXISTS lobby_chat_messages (
+                            msg_id TEXT PRIMARY KEY,
+                            client_id TEXT NOT NULL,
+                            name TEXT NOT NULL,
+                            avatar TEXT NOT NULL DEFAULT '',
+                            text TEXT NOT NULL DEFAULT '',
+                            images_json TEXT NOT NULL DEFAULT '[]',
+                            is_system BOOLEAN NOT NULL DEFAULT FALSE,
+                            reactions_json TEXT NOT NULL DEFAULT '{}',
+                            reaction_names_json TEXT NOT NULL DEFAULT '{}',
+                            is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+                            deleted_by TEXT NOT NULL DEFAULT '',
+                            deleted_at DOUBLE PRECISION,
+                            created_ts DOUBLE PRECISION NOT NULL,
+                            time_str TEXT NOT NULL DEFAULT ''
+                        );
+                    """)
+                    await cur.execute("""
+                        CREATE INDEX IF NOT EXISTS idx_lobby_chat_ts ON lobby_chat_messages (created_ts DESC);
+                    """)
+                    await cur.execute("""
+                        CREATE TABLE IF NOT EXISTS direct_chat_messages (
+                            msg_id TEXT PRIMARY KEY,
+                            pair_key TEXT NOT NULL,
+                            client_id TEXT NOT NULL,
+                            name TEXT NOT NULL,
+                            avatar TEXT NOT NULL DEFAULT '',
+                            to_client_id TEXT NOT NULL,
+                            to_name TEXT NOT NULL DEFAULT '',
+                            text TEXT NOT NULL DEFAULT '',
+                            images_json TEXT NOT NULL DEFAULT '[]',
+                            reactions_json TEXT NOT NULL DEFAULT '{}',
+                            reaction_names_json TEXT NOT NULL DEFAULT '{}',
+                            is_deleted BOOLEAN NOT NULL DEFAULT FALSE,
+                            deleted_by TEXT NOT NULL DEFAULT '',
+                            deleted_at DOUBLE PRECISION,
+                            created_ts DOUBLE PRECISION NOT NULL,
+                            time_str TEXT NOT NULL DEFAULT '',
+                            channel TEXT NOT NULL DEFAULT 'ロビー'
+                        );
+                    """)
+                    await cur.execute("""
+                        CREATE INDEX IF NOT EXISTS idx_direct_chat_pair_ts ON direct_chat_messages (pair_key, created_ts DESC);
                     """)
             print("PostgreSQL (Neon) データベースへの接続と初期化が完了しました。")
         except Exception as e:
@@ -1848,3 +1899,536 @@ async def get_anime_ads() -> List[Dict[str, Any]]:
 
 async def save_anime_ads(ads: List[Dict[str, Any]]):
     await set_system_kv("anime_ads", json.dumps(ads, ensure_ascii=False))
+
+
+# ==========================================
+# 一時カード記録 / 全体使用ランキング / デイリー周期 / DBチャット
+# ==========================================
+
+CHAT_USER_TTL_SECONDS = 86400
+CHAT_GM_RETENTION_SECONDS = 7 * 86400
+LOBBY_PUBLIC_LIMIT = 80
+DIRECT_PAIR_LIMIT = 30
+
+
+async def get_temp_actor_logs() -> List[Dict[str, Any]]:
+    raw = await get_system_kv("temp_actor_logs")
+    if not raw:
+        return []
+    try:
+        arr = json.loads(raw)
+        return arr if isinstance(arr, list) else []
+    except Exception:
+        return []
+
+
+async def record_temp_actors(actors: List[str], room_name: str = "", creator_name: str = ""):
+    cleaned = [str(a).strip()[:40] for a in (actors or []) if str(a).strip()]
+    if not cleaned:
+        return
+    logs = await get_temp_actor_logs()
+    by_name = {str(item.get("actorName", "")): item for item in logs if isinstance(item, dict) and item.get("actorName")}
+    now_s = now_jst_full()
+    for actor_name in dict.fromkeys(cleaned):
+        existing = by_name.get(actor_name)
+        if existing:
+            existing["count"] = int(existing.get("count", 1) or 1) + 1
+            existing["lastUsedAt"] = now_s
+            if room_name:
+                existing["lastRoomName"] = room_name[:40]
+            if creator_name:
+                existing["lastCreatorName"] = creator_name[:30]
+        else:
+            by_name[actor_name] = {
+                "actorName": actor_name,
+                "count": 1,
+                "firstUsedAt": now_s,
+                "lastUsedAt": now_s,
+                "lastRoomName": (room_name or "")[:40],
+                "lastCreatorName": (creator_name or "")[:30],
+            }
+    sorted_logs = sorted(by_name.values(), key=lambda x: (x.get("lastUsedAt", ""), x.get("count", 0)), reverse=True)[:250]
+    await set_system_kv("temp_actor_logs", json.dumps(sorted_logs, ensure_ascii=False))
+
+
+def current_jst_period_keys() -> Dict[str, str]:
+    jst = datetime.timezone(datetime.timedelta(hours=9))
+    now = datetime.datetime.now(jst)
+    iso_y, iso_w, _ = now.isocalendar()
+    return {
+        "daily": now.strftime("%Y-%m-%d"),
+        "weekly": f"{iso_y}-W{iso_w:02d}",
+        "monthly": now.strftime("%Y-%m"),
+    }
+
+
+async def _load_global_usage_raw() -> Dict[str, Any]:
+    raw = await get_system_kv("global_usage_rankings")
+    base = {"daily": {}, "weekly": {}, "monthly": {}}
+    if not raw:
+        return base
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict):
+            for k in ("daily", "weekly", "monthly"):
+                if isinstance(parsed.get(k), dict):
+                    base[k] = parsed[k]
+    except Exception:
+        pass
+    return base
+
+
+async def record_global_usage(animes_delta: Dict[str, int], actors_delta: Dict[str, int]):
+    if not animes_delta and not actors_delta:
+        return
+    data = await _load_global_usage_raw()
+    keys = current_jst_period_keys()
+    max_buckets = {"daily": 14, "weekly": 8, "monthly": 12}
+    for period, pkey in keys.items():
+        buckets = data.setdefault(period, {})
+        b = buckets.setdefault(pkey, {"animes": {}, "actors": {}})
+        amap = b.setdefault("animes", {})
+        vmap = b.setdefault("actors", {})
+        for aname, cnt in (animes_delta or {}).items():
+            if aname and cnt > 0:
+                amap[aname] = int(amap.get(aname, 0) or 0) + int(cnt)
+        for vname, cnt in (actors_delta or {}).items():
+            if vname and cnt > 0:
+                vmap[vname] = int(vmap.get(vname, 0) or 0) + int(cnt)
+        # Prune old buckets
+        if len(buckets) > max_buckets[period]:
+            sorted_k = sorted(buckets.keys(), reverse=True)[:max_buckets[period]]
+            data[period] = {k: buckets[k] for k in sorted_k}
+    await set_system_kv("global_usage_rankings", json.dumps(data, ensure_ascii=False))
+
+
+async def get_global_usage_rankings(limit: int = 30) -> Dict[str, Any]:
+    data = await _load_global_usage_raw()
+    keys = current_jst_period_keys()
+    res: Dict[str, Any] = {}
+    for period, pkey in keys.items():
+        bucket = data.get(period, {}).get(pkey, {"animes": {}, "actors": {}})
+        animes_sorted = sorted(
+            ((k, int(v)) for k, v in (bucket.get("animes") or {}).items() if v),
+            key=lambda x: (-x[1], x[0]),
+        )[:limit]
+        actors_sorted = sorted(
+            ((k, int(v)) for k, v in (bucket.get("actors") or {}).items() if v),
+            key=lambda x: (-x[1], x[0]),
+        )[:limit]
+        res[period] = {
+            "periodKey": pkey,
+            "animes": [{"name": k, "count": v} for k, v in animes_sorted],
+            "actors": [{"name": k, "count": v} for k, v in actors_sorted],
+        }
+    return res
+
+
+async def get_daily_pickup_state() -> Dict[str, Any]:
+    raw = await get_system_kv("daily_pickup_state")
+    if not raw:
+        return {"date": "", "pickups": [], "remaining": []}
+    try:
+        parsed = json.loads(raw)
+        if isinstance(parsed, dict):
+            return {
+                "date": str(parsed.get("date", "") or ""),
+                "pickups": list(parsed.get("pickups", []) or []),
+                "remaining": list(parsed.get("remaining", []) or []),
+            }
+    except Exception:
+        pass
+    return {"date": "", "pickups": [], "remaining": []}
+
+
+async def save_daily_pickup_state(state: Dict[str, Any]):
+    await set_system_kv("daily_pickup_state", json.dumps(state, ensure_ascii=False))
+
+
+def make_pair_key(id1: str, id2: str) -> str:
+    a, b = sorted([str(id1 or "").strip(), str(id2 or "").strip()])
+    return f"{a}::{b}"
+
+
+async def prune_old_chats():
+    import time as _time
+    cutoff = _time.time() - CHAT_GM_RETENTION_SECONDS
+    if USE_POSTGRES:
+        if not pool:
+            return
+        async with pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute("DELETE FROM lobby_chat_messages WHERE created_ts < %s", (cutoff,))
+                await cur.execute("DELETE FROM direct_chat_messages WHERE created_ts < %s", (cutoff,))
+        return
+    db_data = _load_local_json()
+    db_data["lobby_chat_messages"] = [m for m in db_data.get("lobby_chat_messages", []) if float(m.get("created_ts", 0)) >= cutoff]
+    db_data["direct_chat_messages"] = [m for m in db_data.get("direct_chat_messages", []) if float(m.get("created_ts", 0)) >= cutoff]
+    _save_local_json(db_data)
+
+
+async def add_lobby_chat_msg(
+    msg_id: str,
+    client_id: str,
+    name: str,
+    avatar: str,
+    text: str,
+    images: List[str],
+    is_system: bool,
+    time_str: str,
+    created_ts: float,
+):
+    imgs_json = json.dumps((images or [])[:2], ensure_ascii=False)
+    if USE_POSTGRES:
+        if not pool:
+            return
+        async with pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    """
+                    INSERT INTO lobby_chat_messages
+                    (msg_id, client_id, name, avatar, text, images_json, is_system, reactions_json, reaction_names_json, is_deleted, deleted_by, created_ts, time_str)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, '{}', '{}', FALSE, '', %s, %s)
+                    """,
+                    (msg_id, client_id, name, avatar, text, imgs_json, is_system, created_ts, time_str),
+                )
+        return
+    db_data = _load_local_json()
+    db_data.setdefault("lobby_chat_messages", []).append({
+        "msg_id": msg_id,
+        "client_id": client_id,
+        "name": name,
+        "avatar": avatar,
+        "text": text,
+        "images_json": imgs_json,
+        "is_system": is_system,
+        "reactions_json": "{}",
+        "reaction_names_json": "{}",
+        "is_deleted": False,
+        "deleted_by": "",
+        "deleted_at": None,
+        "created_ts": created_ts,
+        "time_str": time_str,
+    })
+    _save_local_json(db_data)
+
+
+async def add_direct_chat_msg(
+    msg_id: str,
+    client_id: str,
+    name: str,
+    avatar: str,
+    to_client_id: str,
+    to_name: str,
+    text: str,
+    images: List[str],
+    time_str: str,
+    created_ts: float,
+    channel: str = "ロビー",
+):
+    pair_key = make_pair_key(client_id, to_client_id)
+    imgs_json = json.dumps((images or [])[:2], ensure_ascii=False)
+    if USE_POSTGRES:
+        if not pool:
+            return
+        async with pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    """
+                    INSERT INTO direct_chat_messages
+                    (msg_id, pair_key, client_id, name, avatar, to_client_id, to_name, text, images_json, reactions_json, reaction_names_json, is_deleted, deleted_by, created_ts, time_str, channel)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, '{}', '{}', FALSE, '', %s, %s, %s)
+                    """,
+                    (msg_id, pair_key, client_id, name, avatar, to_client_id, to_name, text, imgs_json, created_ts, time_str, channel),
+                )
+        return
+    db_data = _load_local_json()
+    db_data.setdefault("direct_chat_messages", []).append({
+        "msg_id": msg_id,
+        "pair_key": pair_key,
+        "client_id": client_id,
+        "name": name,
+        "avatar": avatar,
+        "to_client_id": to_client_id,
+        "to_name": to_name,
+        "text": text,
+        "images_json": imgs_json,
+        "reactions_json": "{}",
+        "reaction_names_json": "{}",
+        "is_deleted": False,
+        "deleted_by": "",
+        "deleted_at": None,
+        "created_ts": created_ts,
+        "time_str": time_str,
+        "channel": channel,
+    })
+    _save_local_json(db_data)
+
+
+def _row_to_chat_dict(row: Dict[str, Any], is_direct: bool = False) -> Dict[str, Any]:
+    try:
+        imgs = json.loads(row.get("images_json") or "[]")
+    except Exception:
+        imgs = []
+    try:
+        rx = json.loads(row.get("reactions_json") or "{}")
+    except Exception:
+        rx = {}
+    try:
+        rx_names = json.loads(row.get("reaction_names_json") or "{}")
+    except Exception:
+        rx_names = {}
+    return {
+        "msgId": row.get("msg_id", ""),
+        "clientId": row.get("client_id", ""),
+        "name": row.get("name", ""),
+        "avatar": row.get("avatar", ""),
+        "text": row.get("text", ""),
+        "images": imgs if isinstance(imgs, list) else [],
+        "isSystem": bool(row.get("is_system", False)),
+        "toClientId": row.get("to_client_id", "") if is_direct else "",
+        "toName": row.get("to_name", "") if is_direct else "",
+        "time": row.get("time_str", ""),
+        "ts": float(row.get("created_ts", 0) or 0),
+        "reactions": rx if isinstance(rx, dict) else {},
+        "reactionNames": rx_names if isinstance(rx_names, dict) else {},
+        "isDeleted": bool(row.get("is_deleted", False)),
+        "deletedBy": row.get("deleted_by", "") or "",
+        "channel": row.get("channel", "ロビー") if is_direct else "ロビー",
+    }
+
+
+def _rows_to_dicts(cur, rows) -> List[Dict[str, Any]]:
+    if not rows or not cur.description:
+        return []
+    cols = [d[0] for d in cur.description]
+    return [dict(zip(cols, r)) for r in rows]
+
+
+async def get_chat_for_user(client_id: str, is_gm: bool = False) -> List[Dict[str, Any]]:
+    import time as _time
+    cutoff_24h = _time.time() - CHAT_USER_TTL_SECONDS
+    lobby_rows: List[Dict[str, Any]] = []
+    direct_rows: List[Dict[str, Any]] = []
+
+    if USE_POSTGRES:
+        if pool:
+            async with pool.connection() as conn:
+                async with conn.cursor() as cur:
+                    if is_gm:
+                        await cur.execute(
+                            """
+                            SELECT * FROM lobby_chat_messages
+                            WHERE created_ts >= %s
+                            ORDER BY created_ts DESC
+                            LIMIT %s
+                            """,
+                            (cutoff_24h, LOBBY_PUBLIC_LIMIT),
+                        )
+                    else:
+                        await cur.execute(
+                            """
+                            SELECT * FROM lobby_chat_messages
+                            WHERE is_deleted = FALSE AND created_ts >= %s
+                            ORDER BY created_ts DESC
+                            LIMIT %s
+                            """,
+                            (cutoff_24h, LOBBY_PUBLIC_LIMIT),
+                        )
+                    lobby_rows = _rows_to_dicts(cur, await cur.fetchall())
+
+                    if is_gm:
+                        await cur.execute(
+                            """
+                            SELECT * FROM direct_chat_messages
+                            WHERE created_ts >= %s AND channel = 'ロビー'
+                            ORDER BY created_ts DESC
+                            LIMIT 300
+                            """,
+                            (cutoff_24h,),
+                        )
+                    else:
+                        await cur.execute(
+                            """
+                            SELECT * FROM direct_chat_messages
+                            WHERE is_deleted = FALSE AND created_ts >= %s
+                              AND (client_id = %s OR to_client_id = %s)
+                            ORDER BY created_ts DESC
+                            """,
+                            (cutoff_24h, client_id, client_id),
+                        )
+                    direct_rows = _rows_to_dicts(cur, await cur.fetchall())
+    else:
+        db_data = _load_local_json()
+        all_lobby = [
+            m for m in db_data.get("lobby_chat_messages", [])
+            if float(m.get("created_ts", 0)) >= cutoff_24h and (is_gm or not m.get("is_deleted"))
+        ]
+        all_lobby.sort(key=lambda x: float(x.get("created_ts", 0)), reverse=True)
+        lobby_rows = all_lobby[:LOBBY_PUBLIC_LIMIT]
+
+        all_direct = [
+            m for m in db_data.get("direct_chat_messages", [])
+            if float(m.get("created_ts", 0)) >= cutoff_24h
+            and (
+                (is_gm and m.get("channel", "ロビー") == "ロビー")
+                or (not m.get("is_deleted") and (m.get("client_id") == client_id or m.get("to_client_id") == client_id))
+            )
+        ]
+        all_direct.sort(key=lambda x: float(x.get("created_ts", 0)), reverse=True)
+        direct_rows = all_direct[:300] if is_gm else all_direct
+
+    # Enforce per-pair 30 active message cap on direct messages (independent of 80 lobby limit!)
+    pair_counts: Dict[str, int] = {}
+    filtered_direct: List[Dict[str, Any]] = []
+    for r in direct_rows:
+        pk = r.get("pair_key") or make_pair_key(r.get("client_id", ""), r.get("to_client_id", ""))
+        if not r.get("is_deleted"):
+            cnt = pair_counts.get(pk, 0)
+            if cnt >= DIRECT_PAIR_LIMIT:
+                continue
+            pair_counts[pk] = cnt + 1
+        filtered_direct.append(_row_to_chat_dict(r, is_direct=True))
+
+    merged = [_row_to_chat_dict(r, is_direct=False) for r in lobby_rows] + filtered_direct
+    merged.sort(key=lambda x: x["ts"])
+    return merged
+
+
+async def cancel_chat_msg(msg_id: str, requester_id: str, is_gm: bool = False) -> bool:
+    import time as _time
+    now_ts = _time.time()
+    if USE_POSTGRES:
+        if not pool:
+            return False
+        async with pool.connection() as conn:
+            async with conn.cursor() as cur:
+                for tbl in ("lobby_chat_messages", "direct_chat_messages"):
+                    if is_gm:
+                        await cur.execute(
+                            f"UPDATE {tbl} SET is_deleted = TRUE, deleted_by = %s, deleted_at = %s WHERE msg_id = %s AND is_deleted = FALSE",
+                            (requester_id, now_ts, msg_id),
+                        )
+                    else:
+                        await cur.execute(
+                            f"UPDATE {tbl} SET is_deleted = TRUE, deleted_by = %s, deleted_at = %s WHERE msg_id = %s AND client_id = %s AND is_deleted = FALSE",
+                            (requester_id, now_ts, msg_id, requester_id),
+                        )
+                    if cur.rowcount and cur.rowcount > 0:
+                        return True
+        return False
+
+    db_data = _load_local_json()
+    for key in ("lobby_chat_messages", "direct_chat_messages"):
+        for m in db_data.get(key, []):
+            if m.get("msg_id") == msg_id and not m.get("is_deleted"):
+                if is_gm or m.get("client_id") == requester_id:
+                    m["is_deleted"] = True
+                    m["deleted_by"] = requester_id
+                    m["deleted_at"] = now_ts
+                    _save_local_json(db_data)
+                    return True
+    return False
+
+
+async def toggle_chat_msg_reaction(msg_id: str, client_id: str, user_name: str, emoji: str) -> bool:
+    def _apply_rx(rx_str: str, rx_names_str: str):
+        try:
+            rx = json.loads(rx_str or "{}")
+        except Exception:
+            rx = {}
+        try:
+            rx_names = json.loads(rx_names_str or "{}")
+        except Exception:
+            rx_names = {}
+        users_list = list(rx.get(emoji, []) or [])
+        if client_id in users_list:
+            users_list.remove(client_id)
+        else:
+            users_list.append(client_id)
+        if users_list:
+            rx[emoji] = users_list
+        else:
+            rx.pop(emoji, None)
+        rx_names[client_id] = user_name
+        return json.dumps(rx, ensure_ascii=False), json.dumps(rx_names, ensure_ascii=False)
+
+    if USE_POSTGRES:
+        if not pool:
+            return False
+        async with pool.connection() as conn:
+            async with conn.cursor() as cur:
+                for tbl in ("lobby_chat_messages", "direct_chat_messages"):
+                    await cur.execute(
+                        f"SELECT reactions_json, reaction_names_json FROM {tbl} WHERE msg_id = %s",
+                        (msg_id,),
+                    )
+                    row = await cur.fetchone()
+                    if row:
+                        new_rx, new_names = _apply_rx(row[0], row[1])
+                        await cur.execute(
+                            f"UPDATE {tbl} SET reactions_json = %s, reaction_names_json = %s WHERE msg_id = %s",
+                            (new_rx, new_names, msg_id),
+                        )
+                        return True
+        return False
+
+    db_data = _load_local_json()
+    for key in ("lobby_chat_messages", "direct_chat_messages"):
+        for m in db_data.get(key, []):
+            if m.get("msg_id") == msg_id:
+                new_rx, new_names = _apply_rx(m.get("reactions_json", "{}"), m.get("reaction_names_json", "{}"))
+                m["reactions_json"] = new_rx
+                m["reaction_names_json"] = new_names
+                _save_local_json(db_data)
+                return True
+    return False
+
+
+async def get_gm_chat_archive_7d(limit: int = 300) -> Dict[str, List[Dict[str, Any]]]:
+    import time as _time
+    now_ts = _time.time()
+    cutoff_7d = now_ts - CHAT_GM_RETENTION_SECONDS
+    cutoff_24h = now_ts - CHAT_USER_TTL_SECONDS
+    lobby_rows: List[Dict[str, Any]] = []
+    direct_rows: List[Dict[str, Any]] = []
+
+    if USE_POSTGRES:
+        if pool:
+            async with pool.connection() as conn:
+                async with conn.cursor() as cur:
+                    await cur.execute(
+                        "SELECT * FROM lobby_chat_messages WHERE created_ts >= %s ORDER BY created_ts DESC LIMIT %s",
+                        (cutoff_7d, limit),
+                    )
+                    lobby_rows = _rows_to_dicts(cur, await cur.fetchall())
+                    await cur.execute(
+                        "SELECT * FROM direct_chat_messages WHERE created_ts >= %s ORDER BY created_ts DESC LIMIT %s",
+                        (cutoff_7d, limit),
+                    )
+                    direct_rows = _rows_to_dicts(cur, await cur.fetchall())
+    else:
+        db_data = _load_local_json()
+        lobby_rows = sorted(
+            [m for m in db_data.get("lobby_chat_messages", []) if float(m.get("created_ts", 0)) >= cutoff_7d],
+            key=lambda x: float(x.get("created_ts", 0)),
+            reverse=True,
+        )[:limit]
+        direct_rows = sorted(
+            [m for m in db_data.get("direct_chat_messages", []) if float(m.get("created_ts", 0)) >= cutoff_7d],
+            key=lambda x: float(x.get("created_ts", 0)),
+            reverse=True,
+        )[:limit]
+
+    def _fmt(r: Dict[str, Any], is_d: bool) -> Dict[str, Any]:
+        d = _row_to_chat_dict(r, is_direct=is_d)
+        d["isExpired24h"] = (d["ts"] < cutoff_24h)
+        jst = datetime.timezone(datetime.timedelta(hours=9))
+        dt = datetime.datetime.fromtimestamp(d["ts"], jst)
+        d["fullTime"] = dt.strftime("%Y-%m-%d %H:%M:%S")
+        return d
+
+    return {
+        "lobby": [_fmt(r, False) for r in lobby_rows],
+        "direct": [_fmt(r, True) for r in direct_rows],
+    }
