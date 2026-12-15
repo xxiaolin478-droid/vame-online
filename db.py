@@ -212,8 +212,6 @@ def default_user_record(client_id: str, name: str = "") -> Dict[str, Any]:
             "anime_counts": {},
             "actor_counts": {},
             "points": 0,
-            "stamina_value": 120.0,
-            "stamina_updated_at": 0.0,
             "extra_deck_slots": 0,
             "unlocked_reactions": [],
             "daily_mission": {
@@ -1804,9 +1802,6 @@ async def get_system_config() -> Dict[str, Any]:
         "point_multiplier": 1.0,
         "point_event_label": "",
         "point_event_expires_at": "",
-        "stamina_speed_multiplier": 1.0,
-        "stamina_event_label": "",
-        "stamina_event_expires_at": "",
         "ads_paused": False,
     }
     if not raw:
@@ -1816,15 +1811,10 @@ async def get_system_config() -> Dict[str, Any]:
         if isinstance(parsed, dict):
             mult = float(parsed.get("point_multiplier", 1.0) or 1.0)
             mult = max(0.5, min(10.0, mult))
-            smult = float(parsed.get("stamina_speed_multiplier", 1.0) or 1.0)
-            smult = max(0.5, min(10.0, smult))
             return {
                 "point_multiplier": mult,
                 "point_event_label": str(parsed.get("point_event_label", "") or "")[:40],
                 "point_event_expires_at": str(parsed.get("point_event_expires_at", "") or "")[:30],
-                "stamina_speed_multiplier": smult,
-                "stamina_event_label": str(parsed.get("stamina_event_label", "") or "")[:40],
-                "stamina_event_expires_at": str(parsed.get("stamina_event_expires_at", "") or "")[:30],
                 "ads_paused": bool(parsed.get("ads_paused", False)),
             }
     except Exception:
@@ -1834,6 +1824,31 @@ async def get_system_config() -> Dict[str, Any]:
 
 async def save_system_config(cfg: Dict[str, Any]):
     await set_system_kv("system_config", json.dumps(cfg, ensure_ascii=False))
+
+
+async def get_tournament_entries() -> List[Dict[str, Any]]:
+    raw = await get_system_kv("tournament_entries")
+    if not raw:
+        return []
+    try:
+        arr = json.loads(raw)
+        return arr if isinstance(arr, list) else []
+    except Exception:
+        return []
+
+
+async def add_tournament_entry(client_id: str, name: str, avatar: str, entered_at: str) -> List[Dict[str, Any]]:
+    entries = await get_tournament_entries()
+    if any(e.get("client_id") == client_id for e in entries):
+        return entries
+    entries.append({
+        "client_id": client_id,
+        "name": name,
+        "avatar": avatar,
+        "entered_at": entered_at,
+    })
+    await set_system_kv("tournament_entries", json.dumps(entries, ensure_ascii=False))
+    return entries
 
 
 async def get_anime_ad_history() -> List[Dict[str, Any]]:

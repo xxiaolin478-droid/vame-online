@@ -327,9 +327,17 @@
     }
 
     @keyframes rainbowTitleShift {
-      0% { background-position: 0% 50%; }
-      50% { background-position: 100% 50%; }
-      100% { background-position: 0% 50%; }
+      0% {
+        background-position: 0% 50%;
+      }
+
+      50% {
+        background-position: 100% 50%;
+      }
+
+      100% {
+        background-position: 0% 50%;
+      }
     }
 
     .title-red {
@@ -362,11 +370,13 @@
       user-select: none;
       -webkit-user-select: none;
     }
+
     .ad-like-btn.active {
       background: #dbeafe;
       border-color: #60a5fa;
       color: #1d4ed8;
     }
+
     .chat-react-pill {
       user-select: none;
       -webkit-user-select: none;
@@ -577,15 +587,17 @@
       line-height: 1.5;
     }
 
-    .tut-step > strong:first-child {
+    .tut-step>strong:first-child {
       display: block;
       font-size: 0.88rem;
       color: var(--primary);
       margin-bottom: 4px;
     }
+
     .tut-step b {
       color: #0f172a;
     }
+
     .tut-item {
       margin-top: 3px;
     }
@@ -1732,6 +1744,7 @@
       font-size: 0.76rem;
       font-weight: bold;
     }
+
     .daily-mission-card {
       background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%);
       border: 1px solid #bfdbfe;
@@ -1739,6 +1752,7 @@
       padding: 10px 12px;
       margin-bottom: 12px;
     }
+
     .daily-actor-chip {
       display: inline-flex;
       align-items: center;
@@ -1751,16 +1765,19 @@
       border: 1px solid #93c5fd;
       color: #1e3a8a;
     }
+
     .daily-actor-chip.cleared {
       background: #dcfce7;
       border-color: #86efac;
       color: #166534;
     }
+
     .anime-ads-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
       gap: 10px;
     }
+
     .anime-ad-card {
       background: #fff;
       border: 1px solid #cbd5e1;
@@ -1772,6 +1789,7 @@
       flex-direction: column;
       gap: 6px;
     }
+
     .anime-ad-close {
       position: absolute;
       top: 7px;
@@ -1790,11 +1808,13 @@
       font-size: 0.85rem;
       line-height: 1;
     }
+
     .anime-ad-close:hover {
       background: #fee2e2;
       color: #b91c1c;
       border-color: #fecaca;
     }
+
     .anime-ad-embed {
       max-height: 250px;
       overflow-y: auto;
@@ -1803,6 +1823,7 @@
       background: #f8fafc;
       padding: 4px;
     }
+
     .shop-item-row {
       border: 1px solid #e2e8f0;
       border-radius: 7px;
@@ -1815,43 +1836,110 @@
       gap: 10px;
       flex-wrap: wrap;
     }
+
     .sys-pill.sys-ptmult {
       background: #fef08a;
       color: #854d0e;
       border: 1px solid #facc15;
     }
-  
-    #friendsModalBackdrop { z-index: 1000; }
-    #profileModalBackdrop { z-index: 1100; }
-    #gmAdminModalBackdrop { z-index: 1050; }
-    #shopModalBackdrop { z-index: 1060; }
-    #usageRankingModalBackdrop { z-index: 1060; }
-    #tutorialModalBackdrop { z-index: 1060; }
-    #reactionUsersBackdrop { z-index: 1200; }
-    .chat-target-picker { position: relative; display: inline-block; }
-    .chat-target-btn {
-      display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px;
-      border: 1px solid #cbd5e1; border-radius: 8px; background: #fff;
-      font-size: 0.78rem; font-weight: 600; color: #1e293b; cursor: pointer;
-    }
-    .chat-target-btn img { width: 18px; height: 18px; border-radius: 50%; object-fit: cover; }
-    .chat-target-menu {
-      position: absolute; bottom: 100%; left: 0; margin-bottom: 4px; min-width: 200px; max-width: 260px;
-      max-height: 220px; overflow-y: auto; background: #fff; border: 1px solid #cbd5e1;
-      border-radius: 10px; box-shadow: 0 8px 24px rgba(15,23,42,0.16); z-index: 900; padding: 4px;
-    }
-    .chat-target-opt {
-      display: flex; align-items: center; gap: 7px; width: 100%; text-align: left;
-      padding: 6px 8px; border: none; background: transparent; border-radius: 6px;
-      font-size: 0.78rem; color: #0f172a; cursor: pointer;
-    }
-    .chat-target-opt:hover { background: #eff6ff; }
-    .chat-target-opt img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
-    .stamina-pill {
-      display: inline-flex; align-items: center; gap: 3px; font-size: 0.74rem; font-weight: bold;
-      color: #065f46; background: #d1fae5; border: 1px solid #6ee7b7; padding: 2px 8px; border-radius: 999px;
+
+    #friendsModalBackdrop {
+      z-index: 1000;
     }
 
+    #profileModalBackdrop {
+      z-index: 1100;
+    }
+
+    #gmAdminModalBackdrop {
+      z-index: 1050;
+    }
+
+    #shopModalBackdrop {
+      z-index: 1060;
+    }
+
+    #usageRankingModalBackdrop {
+      z-index: 1060;
+    }
+
+    #tutorialModalBackdrop {
+      z-index: 1060;
+    }
+
+    #reactionUsersBackdrop {
+      z-index: 1200;
+    }
+
+    .chat-target-picker {
+      position: relative;
+      display: inline-block;
+    }
+
+    .chat-target-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      background: #fff;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: #1e293b;
+      cursor: pointer;
+    }
+
+    .chat-target-btn img {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      object-fit: cover;
+    }
+
+    .chat-target-menu {
+      position: absolute;
+      bottom: 100%;
+      left: 0;
+      margin-bottom: 4px;
+      min-width: 200px;
+      max-width: 260px;
+      max-height: 220px;
+      overflow-y: auto;
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.16);
+      z-index: 900;
+      padding: 4px;
+    }
+
+    .chat-target-opt {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      width: 100%;
+      text-align: left;
+      padding: 6px 8px;
+      border: none;
+      background: transparent;
+      border-radius: 6px;
+      font-size: 0.78rem;
+      color: #0f172a;
+      cursor: pointer;
+    }
+
+    .chat-target-opt:hover {
+      background: #eff6ff;
+    }
+
+    .chat-target-opt img {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      object-fit: cover;
+      flex-shrink: 0;
+    }
   </style>
 </head>
 
@@ -1871,7 +1959,8 @@
     <div class="modal-dialog">
       <div class="modal-header">
         <strong style="font-size:0.95rem;" id="pmHeaderTitle">プロフィール・戦績・設定</strong>
-        <button class="btn btn-outline btn-xs" aria-label="閉じる" style="min-width:28px;font-weight:bold;" onclick="closeProfileModal()">×</button>
+        <button class="btn btn-outline btn-xs" aria-label="閉じる" style="min-width:28px;font-weight:bold;"
+          onclick="closeProfileModal()">×</button>
       </div>
       <div id="profileModalBody"></div>
     </div>
@@ -1882,7 +1971,8 @@
     <div class="modal-dialog">
       <div class="modal-header">
         <strong style="font-size:0.95rem;">フレンド・申請管理</strong>
-        <button class="btn btn-outline btn-xs" aria-label="閉じる" style="min-width:28px;font-weight:bold;" onclick="closeFriendsModal()">×</button>
+        <button class="btn btn-outline btn-xs" aria-label="閉じる" style="min-width:28px;font-weight:bold;"
+          onclick="closeFriendsModal()">×</button>
       </div>
       <div id="friendsModalBody"></div>
     </div>
@@ -1893,18 +1983,21 @@
     <div class="modal-dialog">
       <div class="modal-header">
         <strong style="font-size:0.95rem;">GM管理コンソール</strong>
-        <button class="btn btn-outline btn-xs" aria-label="閉じる" style="min-width:28px;font-weight:bold;" onclick="closeGmAdminModal()">×</button>
+        <button class="btn btn-outline btn-xs" aria-label="閉じる" style="min-width:28px;font-weight:bold;"
+          onclick="closeGmAdminModal()">×</button>
       </div>
       <div id="gmAdminModalBody">読み込み中...</div>
     </div>
   </div>
 
   <!-- ========== 全体使用ランキングモーダル ========== -->
-  <div id="usageRankingModalBackdrop" class="modal-backdrop hidden" onclick="if(event.target===this) closeUsageRankingModal()">
+  <div id="usageRankingModalBackdrop" class="modal-backdrop hidden"
+    onclick="if(event.target===this) closeUsageRankingModal()">
     <div class="modal-dialog" style="max-width:620px;background:#ffffff;" onclick="event.stopPropagation()">
       <div class="modal-header">
-        <strong style="font-size:0.95rem;">使用アニメ・声優ランキング（200枚以上の部屋）</strong>
-        <button class="btn btn-outline btn-xs" aria-label="閉じる" style="min-width:28px;font-weight:bold;" onclick="closeUsageRankingModal()">×</button>
+        <strong style="font-size:0.95rem;">使用アニメ・声優ランキング</strong>
+        <button class="btn btn-outline btn-xs" aria-label="閉じる" style="min-width:28px;font-weight:bold;"
+          onclick="closeUsageRankingModal()">×</button>
       </div>
       <div id="usageRankingModalBody">読み込み中...</div>
     </div>
@@ -1915,53 +2008,73 @@
     <div class="modal-dialog">
       <div class="modal-header">
         <strong style="font-size:0.95rem;">遊び方ガイド</strong>
-        <button class="btn btn-outline btn-xs" aria-label="閉じる" style="min-width:28px;font-weight:bold;" onclick="closeTutorialModal()">×</button>
+        <button class="btn btn-outline btn-xs" aria-label="閉じる" style="min-width:28px;font-weight:bold;"
+          onclick="closeTutorialModal()">×</button>
       </div>
       <div>
         <div class="tut-step">
           <strong>1. 基本ルール・勝利条件（通常 / エンドレス）</strong>
           自分のターンに手札の声優カードを場の3枚のうち1枚に重ね、2人が<b>同じアニメ作品内で「同話共演」</b>している作品を答えます。
-          <div class="tut-item"><b>通常ルール</b>：手札を最初に0枚にしたプレイヤーが1位になります。出せるカードがない場合は、手札を1枚捨てて山札から1枚引く「スキップ（手札交換）」か、手札が1枚のときのみ「保持してスキップ」が選べます。</div>
-          <div class="tut-item"><b>エンドレスルール</b>：カードを出すたびに山札から1枚補充され、手札が「初期手札＋取得可能枚数」に到達すると脱落します。山札（リフル上限含む）が尽きるまで生き残ったターン数や順位を競います。</div>
+          <div class="tut-item">
+            <b>通常ルール</b>：手札を最初に0枚にしたプレイヤーが1位になります。出せるカードがない場合は、手札を1枚捨てて山札から1枚引く「スキップ（手札交換）」か、手札が1枚のときのみ「保持してスキップ」が選べます。
+          </div>
+          <div class="tut-item">
+            <b>エンドレスルール</b>：カードを出すたびに山札から1枚補充され、手札が「初期手札＋取得可能枚数」に到達すると脱落します。山札（リフル上限含む）が尽きるまで生き残ったターン数や順位を競います。</div>
         </div>
         <div class="tut-step">
           <strong>2. 判定モード（選択 / 宣言）と強制出し</strong>
-          <div class="tut-item"><b>選択モード</b>：2人の同話共演アニメ候補が一覧表示されるので、その中から1つ選んで出します。データに未登録の作品で出したいときは <code>[a]</code> キーまたは「未登録作品として強制出し」が使えます。</div>
+          <div class="tut-item"><b>選択モード</b>：2人の同話共演アニメ候補が一覧表示されるので、その中から1つ選んで出します。データに未登録の作品で出したいときは <code>[a]</code>
+            キーまたは「未登録作品として強制出し」が使えます。</div>
           <div class="tut-item"><b>宣言モード</b>：候補は出ず、作品名を自分で入力して宣言します（入力補完あり）。宣言の妥当性はルーム内のプレイヤーや審判が確認します。</div>
         </div>
         <div class="tut-step">
           <strong>3. キーボード操作・いいね・リプレイ</strong>
-          <div class="tut-item"><code>[1]〜[9]</code> で手札・場・アニメ候補を選択、<code>[0]</code> でスキップ、<code>[a]</code> で強制出し、<code>[Esc]</code> で選択解除ができます。</div>
+          <div class="tut-item"><code>[1]〜[9]</code> で手札・場・アニメ候補を選択、<code>[0]</code> でスキップ、<code>[a]</code>
+            で強制出し、<code>[Esc]</code> で選択解除ができます。</div>
           <div class="tut-item">対戦ログにある他のプレイヤーの行動には <b>👍 いいね</b> を送れます（1試合あたり通常10回・エンドレス50回まで）。</div>
           <div class="tut-item">試合終了後の<b>リプレイ振り返り</b>では、各ターンで「他に出せた共演コンボ一覧」や「AI100%ならどれを選んでいたか」を確認できます。</div>
         </div>
         <div class="tut-step">
           <strong>4. デッキ・おすすめデッキ・AI・実績・イベント</strong>
           <div class="tut-item">使用カードを<b>200枚以上</b>にして対戦すると、アニメ・声優の使用回数や実績称号（緑・青・銀・金・虹）が記録され、プレイヤーLvも上がります。</div>
-          <div class="tut-item"><b>お気に入り・共有コード・おすすめデッキ</b>：選んだカードセットを初期5件（ショップで最大15件まで拡張可能）まで保存したり、<code>VADECK</code> コードで共有・読込できます。ホームの「GM特選おすすめデッキ」からワンクリックで部屋作成も可能です。</div>
-          <div class="tut-item"><b>AI・再現AI（ゴースト）・限定イベント</b>：強さ%を指定する通常AIのほか、5回以上宣言したアニメの傾向を学習した自分やフレンドの再現AI、期間限定イベントのボスAIと対戦できます。</div>
+          <div class="tut-item"><b>お気に入り・共有コード・おすすめデッキ</b>：選んだカードセットを初期5件（ショップで最大15件まで拡張可能）まで保存したり、<code>VADECK</code>
+            コードで共有・読込できます。ホームの「GM特選おすすめデッキ」からワンクリックで部屋作成も可能です。</div>
+          <div class="tut-item">
+            <b>AI・再現AI（ゴースト）・限定イベント</b>：強さ%を指定する通常AIのほか、5回以上宣言したアニメの傾向を学習した自分やフレンドの再現AI、期間限定イベントのボスAIと対戦できます。</div>
         </div>
         <div class="tut-step">
           <strong>5. 通知設定（オンライン・スマホ通知バー）</strong>
-          <div class="tut-item">画面右上の<b>「通知ON」</b>を押して許可すると、フレンドのログイン・フレンド申請・対戦ログのいいね・個別メッセージなどが届きます（設定はアカウントに保存され、再アクセス時も維持されます）。</div>
-          <div class="tut-item">サイトを閉じた状態でもスマホの通知バーに受け取りたい場合は、iPhone（iOS）では Safari の「共有 → ホーム画面に追加」から開いたアプリ上で通知ONにしてください。プロフィール画面の「スマホ通知テスト送信」で動作確認できます。</div>
+          <div class="tut-item">
+            画面右上の<b>「通知ON」</b>を押して許可すると、フレンドのログイン・フレンド申請・対戦ログのいいね・個別メッセージなどが届きます（設定はアカウントに保存され、再アクセス時も維持されます）。</div>
+          <div class="tut-item">サイトを閉じた状態でもスマホの通知バーに受け取りたい場合は、iPhone（iOS）では Safari の「共有 →
+            ホーム画面に追加」から開いたアプリ上で通知ONにしてください。プロフィール画面の「スマホ通知テスト送信」で動作確認できます。</div>
         </div>
         <div class="tut-step">
           <strong>6. 切断対策・チャット・音声通話・引き継ぎ</strong>
           <div class="tut-item">対戦中に1分間応答が途切れるとゴーストAIが代打ちを引き継ぎ、さらに3分間応答がない場合は自動退室します。再接続すれば操作を取り戻せます。</div>
           <div class="tut-item"><b>フレンド限定部屋・途中観戦</b>：フレンド同士だけが入れる部屋の作成や、進行中の部屋への途中参加（次戦から参戦／観戦）に対応しています。</div>
-          <div class="tut-item">ロビーチャットは24時間で自動削除されます。宛先選択で<b>個別チャット</b>（相手ごとに最新30件まで／オンライン・フレンド対応）や<b>GMへの運営連絡</b>、<code>@名前</code> でメンション、<code>😊+</code> で絵文字リアクション、自分のメッセージの<b>送信取消</b>、ルーム内の音声通話も利用可能です。</div>
+          <div class="tut-item">
+            ロビーチャットは24時間で自動削除されます。宛先選択で<b>個別チャット</b>（相手ごとに最新30件まで／オンライン・フレンド対応）や<b>GMへの運営連絡</b>、<code>@名前</code>
+            でメンション、<code>😊+</code> で絵文字リアクション、自分のメッセージの<b>送信取消</b>、ルーム内の音声通話も利用可能です。</div>
           <div class="tut-item">端末変更やデータ消去に備え、「プロフィール・戦績・設定」に表示される<b>IDと引き継ぎコード（8桁）</b>を控えておくと、いつでもアカウントを復元できます。</div>
           <div class="tut-item">チャットリアクションや布教広告の <b>👍 いいね</b> は、<b>長押し</b>（PCでは右クリック）することで誰が押したかを確認できます。</div>
         </div>
         <div class="tut-step">
           <strong>7. デイリーミッション・ポイントショップ・布教広告・プロフィール</strong>
-          <div class="tut-item"><b>デイリーミッション（毎日0:00更新）</b>：条件を満たす全声優が1周するまで重複なしで選ばれるピックアップ声優5人のうち1人を、<b>使用カード200枚以上の部屋</b>で手札から出すか場の対象として使うと達成です（対人戦 30pt／AI戦・1人プレイ 15pt・イベント倍率時は変動）。カード選択欄の「🎯 デイリー対象のみ」ボタンで絞り込めます。また「使用ランキング」では日・週・月ごとの人気アニメ・声優を確認できます。</div>
-          <div class="tut-item"><b>ポイントショップ</b>：貯めたポイントで<b>布教広告（30pt／3時間掲載）</b>・<b>お気に入りデッキ保存枠の拡張（最大15枠）</b>・<b>追加チャットリアクション</b>と交換できます。</div>
-          <div class="tut-item"><b>布教広告</b>：X（画像・動画）または YouTube のURLを貼ってホーム画面に3時間掲載できます（同時最大8件・不要な広告は右上の <code>×</code> で非表示・投稿者本人はポイント返却なしで取り消し可能）。</div>
-          <div class="tut-item"><b>プロフィール装飾</b>：アイコンだけでなく横長の<b>ヘッダー画像</b>を設定でき、称号も最大3枠までセット可能です（最上位は虹色バッジ）。また、エンドレスルールの初期手札は最大5枚まで設定できます。<b>スタミナ</b>は最大120（12時間で満タン）で、部屋立て時に30消費（参加は無料、ゲーム未開始で解散時は返還）・ショップで30ptと+120（上乗せ可）を交換できます。</div>
+          <div class="tut-item">
+            <b>デイリーミッション（毎日0:00更新）</b>：条件を満たす全声優が1周するまで重複なしで選ばれるピックアップ声優5人のうち1人を、<b>使用カード200枚以上の部屋</b>で手札から出すか場の対象として使うと達成です（対人戦
+            30pt／AI戦・1人プレイ 15pt・イベント倍率時は変動）。カード選択欄の「🎯 デイリー対象のみ」ボタンで絞り込めます。また「使用ランキング」では日・週・月ごとの人気アニメ・声優を確認できます。</div>
+          <div class="tut-item">
+            <b>ポイントショップ</b>：貯めたポイントで<b>布教広告（30pt／3時間掲載）</b>・<b>お気に入りデッキ保存枠の拡張（最大15枠）</b>・<b>追加チャットリアクション</b>と交換できます。
+          </div>
+          <div class="tut-item"><b>布教広告</b>：X（画像・動画）または YouTube のURLを貼ってホーム画面に3時間掲載できます（同時最大8件・不要な広告は右上の <code>×</code>
+            で非表示・投稿者本人はポイント返却なしで取り消し可能）。</div>
+          <div class="tut-item">
+            <b>プロフィール装飾</b>：アイコンだけでなく横長の<b>ヘッダー画像</b>を設定でき、称号も最大3枠までセット可能です（最上位は虹色バッジ）。また、エンドレスルールの初期手札は最大5枚まで設定できます。
+          </div>
         </div>
-        <button type="button" class="btn btn-primary btn-sm" aria-label="閉じる" style="min-width:28px;font-weight:bold;" onclick="closeTutorialModal()">×</button>
+        <button type="button" class="btn btn-primary btn-sm" aria-label="閉じる" style="min-width:28px;font-weight:bold;"
+          onclick="closeTutorialModal()">×</button>
       </div>
     </div>
   </div>
@@ -1974,7 +2087,8 @@
           ポイントショップ
           <span class="point-pill" id="shopModalPointBadge">0 pt</span>
         </span>
-        <button type="button" class="btn btn-outline btn-xs" style="width:auto;" aria-label="閉じる" style="min-width:28px;font-weight:bold;" onclick="closeShopModal()">×</button>
+        <button type="button" class="btn btn-outline btn-xs" style="width:auto;" aria-label="閉じる"
+          style="min-width:28px;font-weight:bold;" onclick="closeShopModal()">×</button>
       </div>
       <div class="modal-body" id="shopModalBody"></div>
     </div>
@@ -1985,7 +2099,8 @@
     <div class="modal-dialog" style="max-width:340px;background:#ffffff;" onclick="event.stopPropagation()">
       <div class="modal-header">
         <span id="reactionUsersTitle">リアクションした人</span>
-        <button type="button" class="btn btn-outline btn-xs" style="width:auto;" aria-label="閉じる" style="min-width:28px;font-weight:bold;" onclick="closeReactionUsersPopup()">×</button>
+        <button type="button" class="btn btn-outline btn-xs" style="width:auto;" aria-label="閉じる"
+          style="min-width:28px;font-weight:bold;" onclick="closeReactionUsersPopup()">×</button>
       </div>
       <div class="modal-body" id="reactionUsersBody" style="max-height:260px;overflow-y:auto;"></div>
     </div>
@@ -1993,7 +2108,8 @@
 
   <header>
     <h1 style="display:flex;align-items:center;gap:8px;">
-      <img src="/icon.svg" alt="声" style="width:28px;height:28px;border-radius:6px;flex-shrink:0;box-shadow:0 1px 4px rgba(0,0,0,0.45);" />
+      <img src="/icon.svg" alt="声"
+        style="width:28px;height:28px;border-radius:6px;flex-shrink:0;box-shadow:0 1px 4px rgba(0,0,0,0.45);" />
       <span>声優カードONLINE</span>
     </h1>
     <div class="header-right">
@@ -2028,9 +2144,10 @@
             style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:6px; flex-wrap:wrap;">
             <h2 style="margin-bottom:0;">プレイヤー情報</h2>
             <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
-              <span class="stamina-pill" id="homeStaminaBadge" style="cursor:pointer;" onclick="openShopModal()" title="スタミナ（12時間で満タン120）">⚡ 120/120</span>
-              <span class="point-pill" id="homePointBadge" style="cursor:pointer;" onclick="openShopModal()" title="ポイントショップを開く">0 pt</span>
-              <button type="button" class="btn btn-accent btn-xs" style="width:auto;" onclick="openShopModal()">ショップ</button>
+              <span class="point-pill" id="homePointBadge" style="cursor:pointer;" onclick="openShopModal()"
+                title="ポイントショップを開く">0 pt</span>
+              <button type="button" class="btn btn-accent btn-xs" style="width:auto;"
+                onclick="openShopModal()">ショップ</button>
               <button type="button" class="btn btn-outline btn-xs" onclick="openFriendsModal()">フレンド<span
                   id="friendReqBadge"></span></button>
               <button type="button" class="btn btn-primary btn-xs" style="width:auto;"
@@ -2058,7 +2175,8 @@
 
       <!-- デイリーミッション -->
       <div class="daily-mission-card hidden" id="dailyMissionCard">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+        <div
+          style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
           <div style="font-weight:bold;font-size:0.86rem;color:#1e3a8a;">
             今日のデイリーミッション（200枚以上の部屋限定）
           </div>
@@ -2075,29 +2193,46 @@
         <div class="chat-input-wrapper">
           <div id="homeChatMentionPopup" class="mention-popup hidden"></div>
           <div class="chat-target-row">
-            <span style="font-weight:bold;color:#475569;">宛先:</span>
-<div class="chat-target-picker" id="homeChatTargetSelectPicker"><input type="hidden" id="homeChatTargetSelect" value="" data-name="" /><button type="button" class="chat-target-btn" id="homeChatTargetSelectBtn" onclick="toggleChatTargetMenu('homeChatTargetSelect')"><span id="homeChatTargetSelectIcon">🌐</span><span id="homeChatTargetSelectLabel">全体チャット</span><span style="font-size:0.65rem;color:#64748b;">▼</span></button><div class="chat-target-menu hidden" id="homeChatTargetSelectMenu"></div></div>
+            <span class="chat-sender-wrap hidden"
+              style="display:inline-flex;align-items:center;gap:4px;margin-right:6px;"><span
+                style="font-weight:bold;color:#475569;">送信元:</span>
+              <div class="chat-target-picker" id="homeChatSenderSelectPicker"><input type="hidden"
+                  id="homeChatSenderSelect" value="" data-name="" /><button type="button" class="chat-target-btn"
+                  id="homeChatSenderSelectBtn" onclick="toggleChatTargetMenu('homeChatSenderSelect')"><span
+                    id="homeChatSenderSelectIcon">👤</span><span id="homeChatSenderSelectLabel">自分</span><span
+                    style="font-size:0.65rem;color:#64748b;">▼</span></button>
+                <div class="chat-target-menu hidden" id="homeChatSenderSelectMenu"></div>
+              </div>
+            </span><span style="font-weight:bold;color:#475569;">宛先:</span>
+            <div class="chat-target-picker" id="homeChatTargetSelectPicker"><input type="hidden"
+                id="homeChatTargetSelect" value="" data-name="" /><button type="button" class="chat-target-btn"
+                id="homeChatTargetSelectBtn" onclick="toggleChatTargetMenu('homeChatTargetSelect')"><span
+                  id="homeChatTargetSelectIcon">🌐</span><span id="homeChatTargetSelectLabel">全体チャット</span><span
+                  style="font-size:0.65rem;color:#64748b;">▼</span></button>
+              <div class="chat-target-menu hidden" id="homeChatTargetSelectMenu"></div>
+            </div>
           </div>
           <div class="chat-input-bar">
             <label class="photo-btn-label" title="写真を送信">
               画像
               <input type="file" accept="image/*" multiple class="hidden"
-                onchange="sendChatPhotos(event, 'homeChatTargetSelect')" />
+                onchange="sendChatPhotos(event, 'homeChatTargetSelect', 'homeChatSenderSelect')" />
             </label>
-            <textarea id="homeChatInput" rows="1" placeholder="メッセージを入力..."
-              oninput="handleChatInput('homeChatInput')"
+            <textarea id="homeChatInput" rows="1" placeholder="メッセージを入力..." oninput="handleChatInput('homeChatInput')"
               onkeydown="handleChatKeydown(event, 'homeChatInput', 'homeChatTargetSelect')"></textarea>
             <button type="button" class="btn btn-primary btn-sm" style="width:auto;"
-              onclick="sendChat('homeChatInput', 'homeChatTargetSelect')">送信</button>
+              onclick="sendChat('homeChatInput', 'homeChatTargetSelect', 'homeChatSenderSelect')">送信</button>
           </div>
         </div>
       </div>
 
       <!-- 布教コーナー -->
       <div class="card-box hidden" id="animeAdsSection" style="border-color:#93c5fd;background:#f8fafc;">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+        <div
+          style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
           <h2 style="margin-bottom:0;font-size:0.95rem;color:#1e40af;">布教コーナー</h2>
-          <button type="button" class="btn btn-outline btn-xs" style="width:auto;" onclick="openShopModal()">広告を出す（30pt/3時間）</button>
+          <button type="button" class="btn btn-outline btn-xs" style="width:auto;"
+            onclick="openShopModal()">広告を出す（30pt/3時間）</button>
         </div>
         <div id="animeAdsContainer" class="anime-ads-grid"></div>
       </div>
@@ -2120,8 +2255,8 @@
 
           <div class="form-row">
             <label>AI人数（0〜10人）</label>
-            <input type="number" id="aiCountInput" value="0" min="0" max="10"
-              oninput="renderAiConfigs(false)" onchange="renderAiConfigs(false)" />
+            <input type="number" id="aiCountInput" value="0" min="0" max="10" oninput="renderAiConfigs(false)"
+              onchange="renderAiConfigs(false)" />
           </div>
           <div id="aiConfigContainer"></div>
 
@@ -2181,18 +2316,24 @@
 
             <!-- お気に入り＆共有コード（コンパクト統合） -->
             <div class="sub-panel" style="padding:7px 9px;">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;flex-wrap:wrap;">
+              <div
+                style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;flex-wrap:wrap;">
                 <span class="sub-panel-title" style="margin:0;">デッキ保存・共有</span>
-                <span id="homeDeckConnectivityPreview" style="font-size:0.72rem;color:#1e40af;background:#eff6ff;padding:2px 6px;border-radius:4px;">平均接続: 計算中...</span>
+                <span id="homeDeckConnectivityPreview"
+                  style="font-size:0.72rem;color:#1e40af;background:#eff6ff;padding:2px 6px;border-radius:4px;">平均接続:
+                  計算中...</span>
               </div>
               <div class="inline-add-row" style="margin-bottom:5px;">
                 <input type="text" id="favDeckTitleInput" placeholder="お気に入り名で保存..." maxlength="30" />
                 <button type="button" class="btn btn-outline btn-xs" onclick="saveCurrentAsFavoriteDeck()">保存</button>
               </div>
-              <div id="favoriteDecksQuickList" style="display:flex;flex-direction:column;gap:3px;margin-bottom:5px;"></div>
+              <div id="favoriteDecksQuickList" style="display:flex;flex-direction:column;gap:3px;margin-bottom:5px;">
+              </div>
               <div class="inline-add-row">
-                <button type="button" class="btn btn-outline btn-xs" onclick="exportDeckShareCode(false)" style="white-space:nowrap;">コード発行</button>
-                <input type="text" id="importDeckCodeInput" placeholder="VADECK:... を貼付" onkeydown="if(event.key==='Enter'){event.preventDefault();importDeckShareCode(false);}" />
+                <button type="button" class="btn btn-outline btn-xs" onclick="exportDeckShareCode(false)"
+                  style="white-space:nowrap;">コード発行</button>
+                <input type="text" id="importDeckCodeInput" placeholder="VADECK:... を貼付"
+                  onkeydown="if(event.key==='Enter'){event.preventDefault();importDeckShareCode(false);}" />
                 <button type="button" class="btn btn-outline btn-xs" onclick="importDeckShareCode(false)">読込</button>
               </div>
             </div>
@@ -2203,18 +2344,22 @@
                   id="maxActorSpan">0</span>枚）<span id="deck200HintSpan" style="font-size:0.72rem;"></span></label>
               <div class="actor-selector-box" style="padding:7px;">
                 <details class="sub-panel" style="padding:5px 8px;margin-bottom:6px;">
-                  <summary style="font-size:0.77rem;font-weight:bold;cursor:pointer;color:#334155;">＋ 一時カード・一括コピペ追加</summary>
+                  <summary style="font-size:0.77rem;font-weight:bold;cursor:pointer;color:#334155;">＋ 一時カード・一括コピペ追加
+                  </summary>
                   <div style="margin-top:6px;">
                     <div class="inline-add-row" style="margin-bottom:5px;">
                       <input type="text" id="customActorInput" placeholder="一時カード名を追加..."
                         onkeydown="if(event.key==='Enter'){event.preventDefault();addCustomActorFromInput();}" />
-                      <button type="button" class="btn btn-outline btn-xs" onclick="addCustomActorFromInput()">追加</button>
+                      <button type="button" class="btn btn-outline btn-xs"
+                        onclick="addCustomActorFromInput()">追加</button>
                     </div>
                     <div class="custom-chip-list" id="customActorChipList" style="margin-bottom:5px;"></div>
                     <textarea id="pasteActorsTextarea" rows="2" placeholder="改行区切りで一括入力..."></textarea>
                     <div style="display:flex; gap:5px; margin-top:4px;">
-                      <button type="button" class="btn btn-outline btn-xs" onclick="applyPastedActors(false)">選択に追加</button>
-                      <button type="button" class="btn btn-outline btn-xs" onclick="applyPastedActors(true)">リストのみに置換</button>
+                      <button type="button" class="btn btn-outline btn-xs"
+                        onclick="applyPastedActors(false)">選択に追加</button>
+                      <button type="button" class="btn btn-outline btn-xs"
+                        onclick="applyPastedActors(true)">リストのみに置換</button>
                     </div>
                   </div>
                 </details>
@@ -2222,7 +2367,8 @@
                 <input type="text" id="actorSearchInput" placeholder="声優名・アニメ名で検索..."
                   oninput="debouncedRenderActorChecklist()" />
                 <div class="actor-bulk-btns">
-                  <button type="button" class="btn btn-outline btn-xs" id="dailyFilterBtn" onclick="toggleDailyMissionActorFilter(false)">🎯 デイリー対象のみ</button>
+                  <button type="button" class="btn btn-outline btn-xs" id="dailyFilterBtn"
+                    onclick="toggleDailyMissionActorFilter(false)">🎯 デイリー対象のみ</button>
                   <button type="button" class="btn btn-outline btn-xs" onclick="selectTopActors(220)">現役環境に戻す</button>
                   <button type="button" class="btn btn-outline btn-xs"
                     onclick="selectFilteredActors(true)">表示中を全選択</button>
@@ -2234,7 +2380,7 @@
             </div>
           </div>
 
-          <button class="btn btn-primary" id="createRoomBtn" onclick="createRoom()">ルームを作成する（スタミナ30消費）</button>
+          <button class="btn btn-primary" id="createRoomBtn" onclick="createRoom()">ルームを作成する</button>
 
           <!-- GM特選おすすめデッキ -->
           <div id="featuredDecksSection" class="hidden"
@@ -2249,7 +2395,11 @@
         <div class="card-box">
           <h2>公開中の部屋（<span id="roomCountSpan">0</span>部屋）</h2>
           <p class="alert-msg" id="homeError" style="margin-bottom:6px;"></p>
-          <div id="roomListContainer"><div style="text-align:center;padding:22px 12px;color:var(--muted);background:#f8fafc;border:1px dashed var(--border);border-radius:6px;font-size:0.83rem;">公開中の部屋を読み込み中...</div></div>
+          <div id="roomListContainer">
+            <div
+              style="text-align:center;padding:22px 12px;color:var(--muted);background:#f8fafc;border:1px dashed var(--border);border-radius:6px;font-size:0.83rem;">
+              公開中の部屋を読み込み中...</div>
+          </div>
         </div>
       </div>
 
@@ -2296,20 +2446,36 @@
           <div class="chat-input-wrapper">
             <div id="lobbyChatMentionPopup" class="mention-popup hidden"></div>
             <div class="chat-target-row">
-              <span style="font-weight:bold;color:#475569;">宛先:</span>
-              <div class="chat-target-picker" id="lobbyChatTargetSelectPicker"><input type="hidden" id="lobbyChatTargetSelect" value="" data-name="" /><button type="button" class="chat-target-btn" id="lobbyChatTargetSelectBtn" onclick="toggleChatTargetMenu('lobbyChatTargetSelect')"><span id="lobbyChatTargetSelectIcon">🌐</span><span id="lobbyChatTargetSelectLabel">全体チャット</span><span style="font-size:0.65rem;color:#64748b;">▼</span></button><div class="chat-target-menu hidden" id="lobbyChatTargetSelectMenu"></div></div>
+              <span class="chat-sender-wrap hidden"
+                style="display:inline-flex;align-items:center;gap:4px;margin-right:6px;"><span
+                  style="font-weight:bold;color:#475569;">送信元:</span>
+                <div class="chat-target-picker" id="lobbyChatSenderSelectPicker"><input type="hidden"
+                    id="lobbyChatSenderSelect" value="" data-name="" /><button type="button" class="chat-target-btn"
+                    id="lobbyChatSenderSelectBtn" onclick="toggleChatTargetMenu('lobbyChatSenderSelect')"><span
+                      id="lobbyChatSenderSelectIcon">👤</span><span id="lobbyChatSenderSelectLabel">自分</span><span
+                      style="font-size:0.65rem;color:#64748b;">▼</span></button>
+                  <div class="chat-target-menu hidden" id="lobbyChatSenderSelectMenu"></div>
+                </div>
+              </span><span style="font-weight:bold;color:#475569;">宛先:</span>
+              <div class="chat-target-picker" id="lobbyChatTargetSelectPicker"><input type="hidden"
+                  id="lobbyChatTargetSelect" value="" data-name="" /><button type="button" class="chat-target-btn"
+                  id="lobbyChatTargetSelectBtn" onclick="toggleChatTargetMenu('lobbyChatTargetSelect')"><span
+                    id="lobbyChatTargetSelectIcon">🌐</span><span id="lobbyChatTargetSelectLabel">全体チャット</span><span
+                    style="font-size:0.65rem;color:#64748b;">▼</span></button>
+                <div class="chat-target-menu hidden" id="lobbyChatTargetSelectMenu"></div>
+              </div>
             </div>
             <div class="chat-input-bar">
               <label class="photo-btn-label" title="写真を送信">
                 画像
                 <input type="file" accept="image/*" multiple class="hidden"
-                  onchange="sendChatPhotos(event, 'lobbyChatTargetSelect')" />
+                  onchange="sendChatPhotos(event, 'lobbyChatTargetSelect', 'lobbyChatSenderSelect')" />
               </label>
               <textarea id="lobbyChatInput" rows="1" placeholder="メッセージを入力（Shift+Enterで改行）..."
                 oninput="handleChatInput('lobbyChatInput')"
                 onkeydown="handleChatKeydown(event, 'lobbyChatInput', 'lobbyChatTargetSelect')"></textarea>
               <button type="button" class="btn btn-primary btn-sm" style="width:auto;"
-                onclick="sendChat('lobbyChatInput', 'lobbyChatTargetSelect')">送信</button>
+                onclick="sendChat('lobbyChatInput', 'lobbyChatTargetSelect', 'lobbyChatSenderSelect')">送信</button>
             </div>
           </div>
         </div>
@@ -2347,8 +2513,10 @@
       <div id="gmInGameControlBox" class="gm-box hidden" style="margin-top:0; margin-bottom:9px;">
         <div style="font-weight:bold; font-size:0.81rem; color:#92400e; margin-bottom:5px;">GM盤面操作</div>
         <div style="display:flex; gap:6px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-outline btn-xs" onclick="gmRoomControl('FORCE_SKIP_TURN')">手番強制スキップ</button>
-          <button type="button" class="btn btn-outline btn-xs" onclick="gmRoomControl('SHUFFLE_FIELD')">場の3枚をシャッフル</button>
+          <button type="button" class="btn btn-outline btn-xs"
+            onclick="gmRoomControl('FORCE_SKIP_TURN')">手番強制スキップ</button>
+          <button type="button" class="btn btn-outline btn-xs"
+            onclick="gmRoomControl('SHUFFLE_FIELD')">場の3枚をシャッフル</button>
           <button type="button" class="btn btn-outline btn-xs" onclick="gmPromptSetFieldCard()">場のカード指定変更</button>
         </div>
       </div>
@@ -2410,20 +2578,36 @@
           <div class="chat-input-wrapper">
             <div id="gameChatMentionPopup" class="mention-popup hidden"></div>
             <div class="chat-target-row">
-              <span style="font-weight:bold;color:#475569;">宛先:</span>
-              <div class="chat-target-picker" id="gameChatTargetSelectPicker"><input type="hidden" id="gameChatTargetSelect" value="" data-name="" /><button type="button" class="chat-target-btn" id="gameChatTargetSelectBtn" onclick="toggleChatTargetMenu('gameChatTargetSelect')"><span id="gameChatTargetSelectIcon">🌐</span><span id="gameChatTargetSelectLabel">全体チャット</span><span style="font-size:0.65rem;color:#64748b;">▼</span></button><div class="chat-target-menu hidden" id="gameChatTargetSelectMenu"></div></div>
+              <span class="chat-sender-wrap hidden"
+                style="display:inline-flex;align-items:center;gap:4px;margin-right:6px;"><span
+                  style="font-weight:bold;color:#475569;">送信元:</span>
+                <div class="chat-target-picker" id="gameChatSenderSelectPicker"><input type="hidden"
+                    id="gameChatSenderSelect" value="" data-name="" /><button type="button" class="chat-target-btn"
+                    id="gameChatSenderSelectBtn" onclick="toggleChatTargetMenu('gameChatSenderSelect')"><span
+                      id="gameChatSenderSelectIcon">👤</span><span id="gameChatSenderSelectLabel">自分</span><span
+                      style="font-size:0.65rem;color:#64748b;">▼</span></button>
+                  <div class="chat-target-menu hidden" id="gameChatSenderSelectMenu"></div>
+                </div>
+              </span><span style="font-weight:bold;color:#475569;">宛先:</span>
+              <div class="chat-target-picker" id="gameChatTargetSelectPicker"><input type="hidden"
+                  id="gameChatTargetSelect" value="" data-name="" /><button type="button" class="chat-target-btn"
+                  id="gameChatTargetSelectBtn" onclick="toggleChatTargetMenu('gameChatTargetSelect')"><span
+                    id="gameChatTargetSelectIcon">🌐</span><span id="gameChatTargetSelectLabel">全体チャット</span><span
+                    style="font-size:0.65rem;color:#64748b;">▼</span></button>
+                <div class="chat-target-menu hidden" id="gameChatTargetSelectMenu"></div>
+              </div>
             </div>
             <div class="chat-input-bar">
               <label class="photo-btn-label" title="写真を送信">
                 画像
                 <input type="file" accept="image/*" multiple class="hidden"
-                  onchange="sendChatPhotos(event, 'gameChatTargetSelect')" />
+                  onchange="sendChatPhotos(event, 'gameChatTargetSelect', 'gameChatSenderSelect')" />
               </label>
               <textarea id="gameChatInput" rows="1" placeholder="メッセージを入力（Shift+Enterで改行）..."
                 oninput="handleChatInput('gameChatInput')"
                 onkeydown="handleChatKeydown(event, 'gameChatInput', 'gameChatTargetSelect')"></textarea>
               <button type="button" class="btn btn-primary btn-sm" style="width:auto;"
-                onclick="sendChat('gameChatInput', 'gameChatTargetSelect')">送信</button>
+                onclick="sendChat('gameChatInput', 'gameChatTargetSelect', 'gameChatSenderSelect')">送信</button>
             </div>
           </div>
         </div>
@@ -2480,14 +2664,20 @@
 
             <!-- 次戦設定お気に入り＆共有コード（コンパクト統合） -->
             <div class="sub-panel" style="padding:7px 9px;">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;flex-wrap:wrap;">
+              <div
+                style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:5px;flex-wrap:wrap;">
                 <span class="sub-panel-title" style="margin:0;">デッキ読込・共有</span>
-                <span id="rmDeckConnectivityPreview" style="font-size:0.72rem;color:#1e40af;background:#eff6ff;padding:2px 6px;border-radius:4px;">平均接続: 計算中...</span>
+                <span id="rmDeckConnectivityPreview"
+                  style="font-size:0.72rem;color:#1e40af;background:#eff6ff;padding:2px 6px;border-radius:4px;">平均接続:
+                  計算中...</span>
               </div>
-              <div id="rmFavoriteDecksQuickList" style="display:flex;flex-direction:column;gap:3px;margin-bottom:5px;"></div>
+              <div id="rmFavoriteDecksQuickList" style="display:flex;flex-direction:column;gap:3px;margin-bottom:5px;">
+              </div>
               <div class="inline-add-row">
-                <button type="button" class="btn btn-outline btn-xs" onclick="exportDeckShareCode(true)" style="white-space:nowrap;">コード発行</button>
-                <input type="text" id="rmImportDeckCodeInput" placeholder="VADECK:... を貼付" onkeydown="if(event.key==='Enter'){event.preventDefault();importDeckShareCode(true);}" />
+                <button type="button" class="btn btn-outline btn-xs" onclick="exportDeckShareCode(true)"
+                  style="white-space:nowrap;">コード発行</button>
+                <input type="text" id="rmImportDeckCodeInput" placeholder="VADECK:... を貼付"
+                  onkeydown="if(event.key==='Enter'){event.preventDefault();importDeckShareCode(true);}" />
                 <button type="button" class="btn btn-outline btn-xs" onclick="importDeckShareCode(true)">読込</button>
               </div>
             </div>
@@ -2497,18 +2687,22 @@
                   id="rmMaxActorSpan">0</span>枚）</label>
               <div class="actor-selector-box" style="padding:7px;">
                 <details class="sub-panel" style="padding:5px 8px;margin-bottom:6px;">
-                  <summary style="font-size:0.77rem;font-weight:bold;cursor:pointer;color:#334155;">＋ 一時カード・一括コピペ追加</summary>
+                  <summary style="font-size:0.77rem;font-weight:bold;cursor:pointer;color:#334155;">＋ 一時カード・一括コピペ追加
+                  </summary>
                   <div style="margin-top:6px;">
                     <div class="inline-add-row" style="margin-bottom:5px;">
                       <input type="text" id="rmCustomActorInput" placeholder="一時カード名を追加..."
                         onkeydown="if(event.key==='Enter'){event.preventDefault();addRmCustomActorFromInput();}" />
-                      <button type="button" class="btn btn-outline btn-xs" onclick="addRmCustomActorFromInput()">追加</button>
+                      <button type="button" class="btn btn-outline btn-xs"
+                        onclick="addRmCustomActorFromInput()">追加</button>
                     </div>
                     <div class="custom-chip-list" id="rmCustomActorChipList" style="margin-bottom:5px;"></div>
                     <textarea id="rmPasteActorsTextarea" rows="2" placeholder="改行区切りで一括入力..."></textarea>
                     <div style="display:flex; gap:5px; margin-top:4px;">
-                      <button type="button" class="btn btn-outline btn-xs" onclick="applyRmPastedActors(false)">選択に追加</button>
-                      <button type="button" class="btn btn-outline btn-xs" onclick="applyRmPastedActors(true)">リストのみに置換</button>
+                      <button type="button" class="btn btn-outline btn-xs"
+                        onclick="applyRmPastedActors(false)">選択に追加</button>
+                      <button type="button" class="btn btn-outline btn-xs"
+                        onclick="applyRmPastedActors(true)">リストのみに置換</button>
                     </div>
                   </div>
                 </details>
@@ -2516,7 +2710,8 @@
                 <input type="text" id="rmActorSearchInput" placeholder="声優名・アニメ名で検索..."
                   oninput="debouncedRenderRmActorChecklist()" />
                 <div class="actor-bulk-btns">
-                  <button type="button" class="btn btn-outline btn-xs" id="rmDailyFilterBtn" onclick="toggleDailyMissionActorFilter(true)">🎯 デイリー対象のみ</button>
+                  <button type="button" class="btn btn-outline btn-xs" id="rmDailyFilterBtn"
+                    onclick="toggleDailyMissionActorFilter(true)">🎯 デイリー対象のみ</button>
                   <button type="button" class="btn btn-outline btn-xs" onclick="selectRmTopActors(220)">現役環境に戻す</button>
                   <button type="button" class="btn btn-outline btn-xs"
                     onclick="selectRmFilteredActors(true)">表示中を全選択</button>
@@ -2541,7 +2736,8 @@
     </div>
   </main>
 
-  <div id="voiceAudioContainer" style="position:absolute;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;"></div>
+  <div id="voiceAudioContainer"
+    style="position:absolute;width:0;height:0;overflow:hidden;opacity:0;pointer-events:none;"></div>
 
   <script>
     const DEFAULT_AVATAR = "data:image/svg+xml;utf8," + encodeURIComponent(
@@ -2668,10 +2864,6 @@
       pointMultiplier: 1.0,
       pointEventExpiresAt: "",
       rawPointMultiplier: 1.0,
-      staminaSpeedMultiplier: 1.0,
-      staminaEventLabel: "",
-      staminaEventExpiresAt: "",
-      rawStaminaSpeedMultiplier: 1.0,
       pointEventLabel: "",
       adsPaused: false,
       adsManualPaused: false,
@@ -2679,6 +2871,7 @@
     };
     let activeAnimeAds = [];
     let twitterWidgetsLoading = false;
+    const twitterWidgetsCallbacks = [];
 
     let activeRoomId = sessionStorage.getItem("va_active_room") || "";
     let ws = null;
@@ -3082,16 +3275,25 @@
 
     function ensureTwitterWidgetsLoaded(cb) {
       if (window.twttr && window.twttr.widgets) {
-        cb();
+        if (cb) cb();
         return;
       }
+      if (cb) twitterWidgetsCallbacks.push(cb);
       if (!twitterWidgetsLoading) {
         twitterWidgetsLoading = true;
         const s = document.createElement("script");
         s.src = "https://platform.twitter.com/widgets.js";
         s.async = true;
         s.charset = "utf-8";
-        s.onload = () => { if (window.twttr && window.twttr.widgets) renderAnimeAds(); };
+        s.onload = () => {
+          if (window.twttr && window.twttr.widgets) {
+            renderAnimeAds();
+            while (twitterWidgetsCallbacks.length > 0) {
+              const fn = twitterWidgetsCallbacks.shift();
+              try { if (fn) fn(); } catch (e) { }
+            }
+          }
+        };
         document.head.appendChild(s);
       }
     }
@@ -3205,7 +3407,7 @@
       wrap.innerHTML = '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" style="position:relative;display:block;text-decoration:none;background:#0f172a;">' +
         thumb +
         '<div style="padding:10px;text-align:center;color:#ffffff;font-size:0.8rem;font-weight:bold;background:rgba(15,23,42,0.78);">▶ このブラウザでは直接再生できないためXで開く ↗</div>' +
-      '</a>';
+        '</a>';
     }
 
     function renderAnimeAds() {
@@ -3230,47 +3432,47 @@
         return '<div class="anime-ad-card">' +
           '<button type="button" class="anime-ad-close" title="この広告を非表示" onclick="dismissAnimeAd(\'' + safeId + '\')">×</button>' +
           '<div style="padding-right:26px;">' +
-            '<div style="font-weight:bold;font-size:0.88rem;color:#0f172a;">' + escapeHtml(ad.animeName || "") + '</div>' +
-            '<div style="font-size:0.72rem;color:#64748b;">宣伝: ' + escapeHtml(ad.authorName || "") + ' ／ ' + remTxt + '</div>' +
+          '<div style="font-weight:bold;font-size:0.88rem;color:#0f172a;">' + escapeHtml(ad.animeName || "") + '</div>' +
+          '<div style="font-size:0.72rem;color:#64748b;">宣伝: ' + escapeHtml(ad.authorName || "") + ' ／ ' + remTxt + '</div>' +
           '</div>' +
           (ad.comment ? '<div style="font-size:0.78rem;color:#334155;background:#f1f5f9;padding:5px 7px;border-radius:5px;">' + escapeHtml(ad.comment) + '</div>' : '') +
           (ad.youtubeId
             ? '<div style="position:relative;width:100%;aspect-ratio:16/9;border-radius:6px;overflow:hidden;border:1px solid #e2e8f0;background:#0f172a;">' +
-                '<iframe src="https://www.youtube.com/embed/' + encodeURIComponent(ad.youtubeId) + '" ' +
-                  'style="position:absolute;inset:0;width:100%;height:100%;border:0;" ' +
-                  'allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen ' +
-                  'referrerpolicy="strict-origin-when-cross-origin"></iframe>' +
-              '</div>'
+            '<iframe src="https://www.youtube.com/embed/' + encodeURIComponent(ad.youtubeId) + '" ' +
+            'style="position:absolute;inset:0;width:100%;height:100%;border:0;" ' +
+            'allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen ' +
+            'referrerpolicy="strict-origin-when-cross-origin"></iframe>' +
+            '</div>'
             : (ad.videoUrl
-            ? '<div id="adVidWrap_' + safeId + '" style="border-radius:6px;overflow:hidden;border:1px solid #e2e8f0;background:#0f172a;">' +
-                '<video controls preload="metadata" playsinline src="/api/ad-video/' + encodeURIComponent(ad.adId || "") + '" ' + (ad.imageUrl ? ('poster="' + escapeHtml(ad.imageUrl) + '" ') : '') +
-                  'onerror="fallbackAdVideoToThumb(\'' + safeId + '\')" ' +
-                  'style="width:100%;height:auto;max-height:360px;display:block;"></video>' +
+              ? '<div id="adVidWrap_' + safeId + '" style="border-radius:6px;overflow:hidden;border:1px solid #e2e8f0;background:#0f172a;">' +
+              '<video controls preload="metadata" playsinline src="/api/ad-video/' + encodeURIComponent(ad.adId || "") + '" ' + (ad.imageUrl ? ('poster="' + escapeHtml(ad.imageUrl) + '" ') : '') +
+              'onerror="fallbackAdVideoToThumb(\'' + safeId + '\')" ' +
+              'style="width:100%;height:auto;max-height:360px;display:block;"></video>' +
               '</div>'
-            : (ad.imageUrl
-              ? '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" title="タップして元のポストを開く" style="display:block;border-radius:6px;overflow:hidden;border:1px solid #e2e8f0;background:#f8fafc;">' +
-                  '<img src="' + escapeHtml(ad.imageUrl) + '" alt="' + escapeHtml(ad.animeName || "キービジュアル") + '" referrerpolicy="no-referrer" style="width:100%;height:auto;display:block;" onerror="this.style.display=\'none\'" />' +
+              : (ad.imageUrl
+                ? '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" title="タップして元のポストを開く" style="display:block;border-radius:6px;overflow:hidden;border:1px solid #e2e8f0;background:#f8fafc;">' +
+                '<img src="' + escapeHtml(ad.imageUrl) + '" alt="' + escapeHtml(ad.animeName || "キービジュアル") + '" referrerpolicy="no-referrer" style="width:100%;height:auto;display:block;" onerror="this.style.display=\'none\'" />' +
                 '</a>'
-              : '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;text-decoration:none;color:#1d4ed8;font-size:0.75rem;word-break:break-all;">' +
-                  '<span>🔗</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(ad.tweetUrl || "") + '</span><span style="flex-shrink:0;font-weight:bold;">開く ↗</span>' +
+                : '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#f8fafc;text-decoration:none;color:#1d4ed8;font-size:0.75rem;word-break:break-all;">' +
+                '<span>🔗</span><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escapeHtml(ad.tweetUrl || "") + '</span><span style="flex-shrink:0;font-weight:bold;">開く ↗</span>' +
                 '</a>'))) +
           '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">' +
-            '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
-              '<button type="button" class="ad-like-btn' + ((Array.isArray(ad.likes) && ad.likes.includes(clientId)) ? ' active' : '') + '" ' +
-                'onpointerdown="startAdLikePress(\'' + safeId + '\')" onpointerup="endLongPress()" onpointerleave="endLongPress()" onpointercancel="endLongPress()" ' +
-                'oncontextmenu="event.preventDefault();showAdLikeUsers(\'' + safeId + '\');" ' +
-                'onclick="handleAdLikeClick(\'' + safeId + '\')">👍 <span>' + ((Array.isArray(ad.likes) ? ad.likes.length : 0)) + '</span></button>' +
-              ((ad.clientId === clientId)
-                ? '<button type="button" class="btn btn-outline btn-xs" style="width:auto;color:#b91c1c;border-color:#fca5a5;" onclick="cancelMyAnimeAd(\'' + safeId + '\')">取り消し</button>'
-                : '') +
-            '</div>' +
-            (ad.youtubeId
-              ? '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem;color:#dc2626;text-decoration:none;font-weight:bold;">YouTubeで開く ↗</a>'
-              : (ad.videoUrl
-                ? '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem;color:#2563eb;text-decoration:none;font-weight:bold;">Xでポストを見る ↗</a>'
-                : '')) +
+          '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+          '<button type="button" class="ad-like-btn' + ((Array.isArray(ad.likes) && ad.likes.includes(clientId)) ? ' active' : '') + '" ' +
+          'onpointerdown="startAdLikePress(\'' + safeId + '\')" onpointerup="endLongPress()" onpointerleave="endLongPress()" onpointercancel="endLongPress()" ' +
+          'oncontextmenu="event.preventDefault();showAdLikeUsers(\'' + safeId + '\');" ' +
+          'onclick="handleAdLikeClick(\'' + safeId + '\')">👍 <span>' + ((Array.isArray(ad.likes) ? ad.likes.length : 0)) + '</span></button>' +
+          ((ad.clientId === clientId)
+            ? '<button type="button" class="btn btn-outline btn-xs" style="width:auto;color:#b91c1c;border-color:#fca5a5;" onclick="cancelMyAnimeAd(\'' + safeId + '\')">取り消し</button>'
+            : '') +
           '</div>' +
-        '</div>';
+          (ad.youtubeId
+            ? '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem;color:#dc2626;text-decoration:none;font-weight:bold;">YouTubeで開く ↗</a>'
+            : (ad.videoUrl
+              ? '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem;color:#2563eb;text-decoration:none;font-weight:bold;">Xでポストを見る ↗</a>'
+              : '')) +
+          '</div>' +
+          '</div>';
       }).join("");
 
 
@@ -3403,53 +3605,54 @@
       const hasEmo = ["😭", "🥺", "🤣", "🤯"].every(em => unlocked.includes(em));
       const adDraft = getAdDraft();
 
-      const staminaShopItem =
-        '<div class="replay-section-box" style="margin-bottom:8px;">' +
+      const hasTourneyEntry = Boolean(myProfileData && myProfileData.tournamentEntry);
+      const tournamentShopItem =
+        '<div class="replay-section-box" style="margin-bottom:8px;border-color:#fbbf24;background:#fffbeb;">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
-        '<div><strong>⚡ スタミナ +120 回復（上乗せ可）</strong>' +
-        '<div style="font-size:0.74rem;color:#64748b;">現在値に +120 加算します（最大値120を超えて上乗せ回復可能）</div></div>' +
-        '<button type="button" class="btn btn-primary btn-xs" style="width:auto;" onclick="buyShopItem(\'stamina_full\')" ' + ((pts < 30 || isGM) ? "disabled" : "") + '>' + (isGM ? "GMは無限" : "30ptで交換") + '</button>' +
+        '<div><strong>🏆 サークルの声優カード公式大会予選エントリー権</strong>' +
+        '<div style="font-size:0.74rem;color:#78350f;">締切: 9月15日まで ／ エントリー者はGM管理画面に記録されます</div></div>' +
+        '<button type="button" class="btn btn-primary btn-xs" style="width:auto;" onclick="buyShopItem(\'tournament_entry\')" ' + ((hasTourneyEntry || pts < 3000) ? "disabled" : "") + '>' + (hasTourneyEntry ? "エントリー済み" : "3000ptで購入") + '</button>' +
         '</div></div>';
 
       bodyEl.innerHTML =
-        staminaShopItem +
+        tournamentShopItem +
         '<div class="replay-section-box">' +
-          '<div class="replay-sub-title">布教広告を出す（30pt / 3時間掲載）</div>' +
-          (sysFlags.adsPaused
-            ? '<div style="font-size:0.78rem;color:#b91c1c;background:#fee2e2;padding:7px;border-radius:6px;">' + ((sysFlags.adsAutoPaused && !sysFlags.adsManualPaused) ? '現在、広告枠が満員（8件）のため受付を自動停止しています。8件を下回ると自動で再開します。' : '現在、サーバー負荷・容量対策のため新規の広告受付を一時停止しています。') + '</div>'
-            : '<div style="font-size:0.74rem;color:#475569;margin-bottom:6px;">ホーム画面の部屋一覧の上に、X（画像・動画）やYouTube公式プレイヤー付きで3時間掲載されます（同時1人1件・最大8件）。</div>' +
-              '<div class="form-row"><label>タイトル / 作品名（必須・40文字まで）</label><input type="text" id="adAnimeNameInput" maxlength="40" placeholder="例: 葬送のフリーレン" value="' + escapeHtml(adDraft.animeName || "") + '" oninput="saveAdDraft()" /></div>' +
-              '<div class="form-row"><label>一言コメント（任意・80文字まで）</label><input type="text" id="adCommentInput" maxlength="80" placeholder="例: 第2期最高でした！ぜひ見てください！" value="' + escapeHtml(adDraft.comment || "") + '" oninput="saveAdDraft()" /></div>' +
-              '<div class="form-row"><label>X / YouTube URL（必須）</label><input type="text" id="adTweetUrlInput" placeholder="https://x.com/... または https://youtu.be/..." value="' + escapeHtml(adDraft.tweetUrl || "") + '" oninput="saveAdDraft()" /></div>' +
-              '<div style="display:flex;gap:6px;align-items:center;">' +
-              '<button type="button" class="btn btn-primary btn-sm" style="flex:1;" onclick="submitAnimeAd()">30ptで広告を掲載する</button>' +
-              '<button type="button" class="btn btn-outline btn-xs" style="width:auto;" onclick="clearAdDraft()">下書き消去</button>' +
-              '</div>'
-          ) +
+        '<div class="replay-sub-title">布教広告を出す（30pt / 3時間掲載）</div>' +
+        (sysFlags.adsPaused
+          ? '<div style="font-size:0.78rem;color:#b91c1c;background:#fee2e2;padding:7px;border-radius:6px;">' + ((sysFlags.adsAutoPaused && !sysFlags.adsManualPaused) ? '現在、広告枠が満員（8件）のため受付を自動停止しています。8件を下回ると自動で再開します。' : '現在、サーバー負荷・容量対策のため新規の広告受付を一時停止しています。') + '</div>'
+          : '<div style="font-size:0.74rem;color:#475569;margin-bottom:6px;">ホーム画面の部屋一覧の上に、X（画像・動画）やYouTube公式プレイヤー付きで3時間掲載されます（同時1人1件・最大8件）。</div>' +
+          '<div class="form-row"><label>タイトル / 作品名（必須・40文字まで）</label><input type="text" id="adAnimeNameInput" maxlength="40" placeholder="例: 葬送のフリーレン" value="' + escapeHtml(adDraft.animeName || "") + '" oninput="saveAdDraft()" /></div>' +
+          '<div class="form-row"><label>一言コメント（任意・80文字まで）</label><input type="text" id="adCommentInput" maxlength="80" placeholder="例: 第2期最高でした！ぜひ見てください！" value="' + escapeHtml(adDraft.comment || "") + '" oninput="saveAdDraft()" /></div>' +
+          '<div class="form-row"><label>X / YouTube URL（必須）</label><input type="text" id="adTweetUrlInput" placeholder="https://x.com/... または https://youtu.be/..." value="' + escapeHtml(adDraft.tweetUrl || "") + '" oninput="saveAdDraft()" /></div>' +
+          '<div style="display:flex;gap:6px;align-items:center;">' +
+          '<button type="button" class="btn btn-primary btn-sm" style="flex:1;" onclick="submitAnimeAd()">30ptで広告を掲載する</button>' +
+          '<button type="button" class="btn btn-outline btn-xs" style="width:auto;" onclick="clearAdDraft()">下書き消去</button>' +
+          '</div>'
+        ) +
         '</div>' +
         '<div class="replay-section-box" style="margin-bottom:0;">' +
-          '<div class="replay-sub-title">機能・リアクション交換</div>' +
-          '<div class="shop-item-row">' +
-            '<div>' +
-              '<div style="font-weight:bold;font-size:0.84rem;">お気に入りデッキ保存枠 +1</div>' +
-              '<div style="font-size:0.74rem;color:#64748b;">現在の上限: ' + maxFav + '枠（追加済み ' + extraSlots + '/10）</div>' +
-            '</div>' +
-            '<button type="button" class="btn btn-accent btn-xs" style="width:auto;" ' + (extraSlots >= 10 ? 'disabled' : '') + ' onclick="buyShopItem(\'deck_slot\')">' + (extraSlots >= 10 ? '上限達成' : '30ptで交換') + '</button>' +
-          '</div>' +
-          '<div class="shop-item-row">' +
-            '<div>' +
-              '<div style="font-weight:bold;font-size:0.84rem;">リアクション「お祝い＆応援」</div>' +
-              '<div style="font-size:0.78rem;">🎉 ✨ 💯 🙏 がチャットで使えるようになります</div>' +
-            '</div>' +
-            '<button type="button" class="btn btn-accent btn-xs" style="width:auto;" ' + (hasCheer ? 'disabled' : '') + ' onclick="buyShopItem(\'react_pack_cheer\')">' + (hasCheer ? '解放済み' : '30ptで交換') + '</button>' +
-          '</div>' +
-          '<div class="shop-item-row" style="margin-bottom:0;">' +
-            '<div>' +
-              '<div style="font-weight:bold;font-size:0.84rem;">リアクション「感情＆ネタ」</div>' +
-              '<div style="font-size:0.78rem;">😭 🥺 🤣 🤯 がチャットで使えるようになります</div>' +
-            '</div>' +
-            '<button type="button" class="btn btn-accent btn-xs" style="width:auto;" ' + (hasEmo ? 'disabled' : '') + ' onclick="buyShopItem(\'react_pack_emotion\')">' + (hasEmo ? '解放済み' : '30ptで交換') + '</button>' +
-          '</div>' +
+        '<div class="replay-sub-title">機能・リアクション交換</div>' +
+        '<div class="shop-item-row">' +
+        '<div>' +
+        '<div style="font-weight:bold;font-size:0.84rem;">お気に入りデッキ保存枠 +1</div>' +
+        '<div style="font-size:0.74rem;color:#64748b;">現在の上限: ' + maxFav + '枠（追加済み ' + extraSlots + '/10）</div>' +
+        '</div>' +
+        '<button type="button" class="btn btn-accent btn-xs" style="width:auto;" ' + (extraSlots >= 10 ? 'disabled' : '') + ' onclick="buyShopItem(\'deck_slot\')">' + (extraSlots >= 10 ? '上限達成' : '30ptで交換') + '</button>' +
+        '</div>' +
+        '<div class="shop-item-row">' +
+        '<div>' +
+        '<div style="font-weight:bold;font-size:0.84rem;">リアクション「お祝い＆応援」</div>' +
+        '<div style="font-size:0.78rem;">🎉 ✨ 💯 🙏 がチャットで使えるようになります</div>' +
+        '</div>' +
+        '<button type="button" class="btn btn-accent btn-xs" style="width:auto;" ' + (hasCheer ? 'disabled' : '') + ' onclick="buyShopItem(\'react_pack_cheer\')">' + (hasCheer ? '解放済み' : '30ptで交換') + '</button>' +
+        '</div>' +
+        '<div class="shop-item-row" style="margin-bottom:0;">' +
+        '<div>' +
+        '<div style="font-weight:bold;font-size:0.84rem;">リアクション「感情＆ネタ」</div>' +
+        '<div style="font-size:0.78rem;">😭 🥺 🤣 🤯 がチャットで使えるようになります</div>' +
+        '</div>' +
+        '<button type="button" class="btn btn-accent btn-xs" style="width:auto;" ' + (hasEmo ? 'disabled' : '') + ' onclick="buyShopItem(\'react_pack_emotion\')">' + (hasEmo ? '解放済み' : '30ptで交換') + '</button>' +
+        '</div>' +
         '</div>';
     }
 
@@ -3487,19 +3690,13 @@
       const mult = parseFloat(document.getElementById("gmPointMultSelect")?.value || "1");
       const label = (document.getElementById("gmPointEventLabelInput")?.value || "").trim();
       const exp = (document.getElementById("gmPointExpiresInput")?.value || "").trim();
-      const smult = parseFloat(document.getElementById("gmStaminaMultSelect")?.value || "1");
-      const slabel = (document.getElementById("gmStaminaEventLabelInput")?.value || "").trim();
-      const sexp = (document.getElementById("gmStaminaExpiresInput")?.value || "").trim();
       sendSafe({
         action: "GM_UPDATE_SYSTEM_FLAGS",
         pointMultiplier: mult,
         pointEventLabel: label,
-        pointEventExpiresAt: exp,
-        staminaSpeedMultiplier: smult,
-        staminaEventLabel: slabel,
-        staminaEventExpiresAt: sexp
+        pointEventExpiresAt: exp
       });
-      alert("イベント設定を更新しました（ポイント" + mult + "倍 / スタミナ回復" + smult + "倍）。");
+      alert("ポイントイベント設定を更新しました（ポイント" + mult + "倍）。");
     }
 
     function gmDeleteAnimeAd(adId) {
@@ -3524,11 +3721,6 @@
         const lbl = sysFlags.pointEventLabel ? "（" + escapeHtml(sysFlags.pointEventLabel) + "）" : "";
         const exp = sysFlags.pointEventExpiresAt ? (" 〜" + escapeHtml(sysFlags.pointEventExpiresAt.replace("T", " "))) : "";
         pills.push('<span class="sys-pill sys-ptmult">ポイント' + sysFlags.pointMultiplier + '倍イベント中' + lbl + exp + '</span>');
-      }
-      if ((sysFlags.staminaSpeedMultiplier || 1) > 1) {
-        const slbl = sysFlags.staminaEventLabel ? "（" + escapeHtml(sysFlags.staminaEventLabel) + "）" : "";
-        const sexp = sysFlags.staminaEventExpiresAt ? (" 〜" + escapeHtml(sysFlags.staminaEventExpiresAt.replace("T", " "))) : "";
-        pills.push('<span class="sys-pill sys-double">スタミナ回復' + sysFlags.staminaSpeedMultiplier + '倍中' + slbl + sexp + '</span>');
       }
       if (sysFlags.turnTimeLimit > 0) {
         pills.push('<span class="sys-pill sys-timer">1手番 ' + sysFlags.turnTimeLimit + '秒制限モード</span>');
@@ -3654,7 +3846,7 @@
             const stream = new Blob([payload]).stream().pipeThrough(new CompressionStream(fmt));
             const buf = await new Response(stream).arrayBuffer();
             return prefix + _bytesToBase64(new Uint8Array(buf));
-          } catch (_) {}
+          } catch (_) { }
         }
       }
       const utf8Bytes = new TextEncoder().encode(payload);
@@ -4487,25 +4679,25 @@
         const revocableTitles = allTitles.filter(t => t.category === "event" || t.category === "gm" || String(t.id || "").startsWith("ev_") || String(t.id || "").startsWith("gm_"));
         const revokeListHtml = revocableTitles.length > 0
           ? revocableTitles.map(t =>
-              '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 6px;background:#fff;border:1px solid #fde68a;border-radius:4px;">' +
-              '<span>' + renderTitleBadge(t.label, t.color || "gold") + ' <span style="font-size:0.7rem;color:#78350f;">(' + escapeHtml(t.category || "") + ')</span></span>' +
-              '<button type="button" class="btn btn-danger btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" data-tid="' + escapeHtml(t.id) + '" onclick="gmRevokeTitle(this.dataset.uid, this.dataset.tid)">剥奪</button>' +
-              '</div>'
-            ).join("")
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 6px;background:#fff;border:1px solid #fde68a;border-radius:4px;">' +
+            '<span>' + renderTitleBadge(t.label, t.color || "gold") + ' <span style="font-size:0.7rem;color:#78350f;">(' + escapeHtml(t.category || "") + ')</span></span>' +
+            '<button type="button" class="btn btn-danger btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" data-tid="' + escapeHtml(t.id) + '" onclick="gmRevokeTitle(this.dataset.uid, this.dataset.tid)">剥奪</button>' +
+            '</div>'
+          ).join("")
           : '<div style="font-size:0.74rem;color:#92400e;">イベント・GM授与の称号はありません</div>';
 
         const acMap = prof.allAnimeCounts || {};
         const acEntries = Object.entries(acMap).sort((a, b) => b[1] - a[1]);
         const acRowsHtml = acEntries.length > 0
           ? acEntries.slice(0, 40).map(([aName, cnt]) =>
-              '<div style="display:flex;align-items:center;justify-content:space-between;gap:5px;padding:3px 6px;background:#fff;border:1px solid #fde68a;border-radius:4px;font-size:0.76rem;">' +
-              '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>' + escapeHtml(aName) + '</strong> (' + cnt + '回)</span>' +
-              '<span style="display:flex;gap:3px;flex-shrink:0;">' +
-              '<button type="button" class="btn btn-outline btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" data-anime="' + escapeHtml(aName) + '" onclick="gmAdjustAnimeCount(this.dataset.uid, this.dataset.anime, -1, null)">-1</button>' +
-              '<button type="button" class="btn btn-outline btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" data-anime="' + escapeHtml(aName) + '" onclick="gmAdjustAnimeCount(this.dataset.uid, this.dataset.anime, 1, null)">+1</button>' +
-              '<button type="button" class="btn btn-danger btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" data-anime="' + escapeHtml(aName) + '" onclick="gmAdjustAnimeCount(this.dataset.uid, this.dataset.anime, 0, 0)">0</button>' +
-              '</span></div>'
-            ).join("")
+            '<div style="display:flex;align-items:center;justify-content:space-between;gap:5px;padding:3px 6px;background:#fff;border:1px solid #fde68a;border-radius:4px;font-size:0.76rem;">' +
+            '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><strong>' + escapeHtml(aName) + '</strong> (' + cnt + '回)</span>' +
+            '<span style="display:flex;gap:3px;flex-shrink:0;">' +
+            '<button type="button" class="btn btn-outline btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" data-anime="' + escapeHtml(aName) + '" onclick="gmAdjustAnimeCount(this.dataset.uid, this.dataset.anime, -1, null)">-1</button>' +
+            '<button type="button" class="btn btn-outline btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" data-anime="' + escapeHtml(aName) + '" onclick="gmAdjustAnimeCount(this.dataset.uid, this.dataset.anime, 1, null)">+1</button>' +
+            '<button type="button" class="btn btn-danger btn-xs" data-uid="' + escapeHtml(prof.clientId) + '" data-anime="' + escapeHtml(aName) + '" onclick="gmAdjustAnimeCount(this.dataset.uid, this.dataset.anime, 0, 0)">0</button>' +
+            '</span></div>'
+          ).join("")
           : '<div style="font-size:0.74rem;color:#92400e;">まだアニメ宣言履歴がありません</div>';
 
         const animeOptHtml = (allAnimesMaster || []).slice(0, 500).map(a => '<option value="' + escapeHtml(a) + '"></option>').join("");
@@ -4542,13 +4734,13 @@
           '<div style="display:flex;flex-direction:column;gap:3px;max-height:130px;overflow-y:auto;">' + acRowsHtml + '</div>' +
           '</div>' +
           '<div style="border-top:1px solid #fde68a;padding-top:6px;margin-bottom:6px;">' +
-            '<div style="font-size:0.74rem;font-weight:bold;color:#78350f;margin-bottom:4px;">ポイント管理（現在: ' + (prof.points || 0) + ' pt）</div>' +
-            '<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">' +
-            '<input type="number" id="gmPointDeltaInput" value="30" style="width:76px;padding:3px 6px;font-size:0.78rem;" />' +
-            '<input type="text" id="gmPointReasonInput" placeholder="理由（任意）" style="flex:1;min-width:100px;padding:3px 6px;font-size:0.78rem;" />' +
-            '<button type="button" class="btn btn-primary btn-xs" style="width:auto;" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmAdjustPoints(this.dataset.uid, 1)">付与(+)</button>' +
-            '<button type="button" class="btn btn-danger btn-xs" style="width:auto;" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmAdjustPoints(this.dataset.uid, -1)">剥奪(-)</button>' +
-            '</div>' +
+          '<div style="font-size:0.74rem;font-weight:bold;color:#78350f;margin-bottom:4px;">ポイント管理（現在: ' + (prof.points || 0) + ' pt）</div>' +
+          '<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">' +
+          '<input type="number" id="gmPointDeltaInput" value="30" style="width:76px;padding:3px 6px;font-size:0.78rem;" />' +
+          '<input type="text" id="gmPointReasonInput" placeholder="理由（任意）" style="flex:1;min-width:100px;padding:3px 6px;font-size:0.78rem;" />' +
+          '<button type="button" class="btn btn-primary btn-xs" style="width:auto;" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmAdjustPoints(this.dataset.uid, 1)">付与(+)</button>' +
+          '<button type="button" class="btn btn-danger btn-xs" style="width:auto;" data-uid="' + escapeHtml(prof.clientId) + '" onclick="gmAdjustPoints(this.dataset.uid, -1)">剥奪(-)</button>' +
+          '</div>' +
           '</div>' +
           (!isSelf
             ? '<div style="display:flex;gap:6px;flex-wrap:wrap;border-top:1px solid #fde68a;padding-top:6px;">' +
@@ -4787,7 +4979,24 @@
           }).join("")
           : '<div style="padding:14px;text-align:center;color:var(--muted);font-size:0.82rem;">該当するメッセージはありません</div>';
 
+        const tEntries = gmAdminCache.tournamentEntries || [];
+        const tRowsHtml = tEntries.length > 0
+          ? tEntries.map((te, idx) => {
+            const av = getAvatarSrc(te.avatar, false);
+            return '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 6px;border-bottom:1px solid #f1f5f9;font-size:0.78rem;">' +
+              '<span class="user-inline"><span style="color:#64748b;font-weight:bold;">' + (idx + 1) + '.</span>' +
+              '<img class="avatar-sm" src="' + av + '" onerror="this.onerror=null;this.src=DEFAULT_AVATAR;" />' +
+              '<strong style="cursor:pointer;text-decoration:underline;" data-uid="' + escapeHtml(te.client_id || "") + '" onclick="closeGmAdminModal();openUserProfileModal(this.dataset.uid);">' + escapeHtml(te.name || "プレイヤー") + '</strong></span>' +
+              '<span style="font-size:0.72rem;color:#64748b;">' + escapeHtml(te.entered_at || "") + '</span>' +
+              '</div>';
+          }).join("")
+          : '<div style="padding:8px;text-align:center;color:var(--muted);font-size:0.78rem;">まだエントリー者はいません</div>';
+
         contentHtml =
+          '<div class="replay-section-box" style="margin-bottom:8px;border-color:#fbbf24;background:#fffbeb;">' +
+          '<div class="replay-sub-title">🏆 公式大会予選 エントリー者一覧（' + tEntries.length + '名 ／ 締切: 9月15日まで）</div>' +
+          '<div style="max-height:160px;overflow-y:auto;background:#fff;border:1px solid #fde68a;border-radius:6px;">' + tRowsHtml + '</div>' +
+          '</div>' +
           '<div class="replay-section-box" style="margin-bottom:0;">' +
           '<div class="replay-sub-title">@GM メールボックス</div>' +
           '<div class="inline-add-row" style="margin-bottom:6px;">' +
@@ -4907,7 +5116,7 @@
       } else if (gmCurrentTab === "events") {
         const campaignHtml =
           '<div class="replay-section-box">' +
-          '<div class="replay-sub-title">ポイント獲得アップ＆スタミナ回復速度イベント</div>' +
+          '<div class="replay-sub-title">ポイント獲得アップイベント</div>' +
           '<div style="display:flex;flex-direction:column;gap:8px;">' +
           '<div style="background:#fffbeb;padding:8px;border:1px solid #fde68a;border-radius:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
           '<span style="font-size:0.75rem;font-weight:bold;color:#92400e;">ポイント倍率:</span>' +
@@ -4916,14 +5125,6 @@
           '</select>' +
           '<input type="text" id="gmPointEventLabelInput" value="' + escapeHtml(sysFlags.pointEventLabel || "") + '" placeholder="イベント名" style="flex:1;min-width:100px;padding:3px 6px;font-size:0.76rem;" />' +
           '<input type="datetime-local" id="gmPointExpiresInput" value="' + escapeHtml((sysFlags.pointEventExpiresAt || "").replace(" ", "T")) + '" style="width:auto;padding:3px 6px;font-size:0.74rem;" title="終了日時（空欄で無期限）" />' +
-          '</div>' +
-          '<div style="background:#ecfdf5;padding:8px;border:1px solid #a7f3d0;border-radius:6px;display:flex;gap:6px;flex-wrap:wrap;align-items:center;">' +
-          '<span style="font-size:0.75rem;font-weight:bold;color:#065f46;">スタミナ回復速度:</span>' +
-          '<select id="gmStaminaMultSelect" style="width:auto;padding:3px 6px;font-size:0.76rem;">' +
-          [1, 1.5, 2, 3, 5].map(v => '<option value="' + v + '" ' + (Number(sysFlags.rawStaminaSpeedMultiplier || sysFlags.staminaSpeedMultiplier || 1) === v ? "selected" : "") + '>' + v + '倍</option>').join("") +
-          '</select>' +
-          '<input type="text" id="gmStaminaEventLabelInput" value="' + escapeHtml(sysFlags.staminaEventLabel || "") + '" placeholder="イベント名" style="flex:1;min-width:100px;padding:3px 6px;font-size:0.76rem;" />' +
-          '<input type="datetime-local" id="gmStaminaExpiresInput" value="' + escapeHtml((sysFlags.staminaEventExpiresAt || "").replace(" ", "T")) + '" style="width:auto;padding:3px 6px;font-size:0.74rem;" title="終了日時（空欄で無期限）" />' +
           '</div>' +
           '<button type="button" class="btn btn-primary btn-xs" style="width:auto;align-self:flex-start;" onclick="gmSavePointMultiplier()">イベント設定を保存・適用</button>' +
           '</div></div>';
@@ -5034,15 +5235,15 @@
               const stColor = h.status === "active" ? "#166534" : (h.status === "gm_deleted" ? "#b91c1c" : "#475569");
               return '<div style="padding:5px 0;border-bottom:1px solid #e2e8f0;font-size:0.75rem;">' +
                 '<div style="display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
-                  '<span><strong>' + escapeHtml(h.animeName || "") + '</strong>（' + escapeHtml(h.authorName || "") + '）</span>' +
-                  '<span style="font-weight:bold;color:' + stColor + ';">[' + stLabel + '] 👍' + (h.likesCount || 0) + '</span>' +
+                '<span><strong>' + escapeHtml(h.animeName || "") + '</strong>（' + escapeHtml(h.authorName || "") + '）</span>' +
+                '<span style="font-weight:bold;color:' + stColor + ';">[' + stLabel + '] 👍' + (h.likesCount || 0) + '</span>' +
                 '</div>' +
                 (h.comment ? '<div style="color:#475569;">' + escapeHtml(h.comment) + '</div>' : '') +
                 '<div style="font-size:0.7rem;color:#64748b;">開始: ' + escapeHtml(h.createdAt || "-") +
-                  (h.endedAt ? ' ／ 終了: ' + escapeHtml(h.endedAt) : '') +
-                  (h.tweetUrl ? ' ／ <a href="' + escapeHtml(h.tweetUrl) + '" target="_blank" rel="noopener noreferrer">Xリンク</a>' : '') +
+                (h.endedAt ? ' ／ 終了: ' + escapeHtml(h.endedAt) : '') +
+                (h.tweetUrl ? ' ／ <a href="' + escapeHtml(h.tweetUrl) + '" target="_blank" rel="noopener noreferrer">Xリンク</a>' : '') +
                 '</div>' +
-              '</div>';
+                '</div>';
             }).join("") + '</div>') +
           '</div>' +
           '<div class="replay-section-box">' +
@@ -5264,19 +5465,31 @@
       }
 
       const names = Array.from(nameSet).sort((a, b) => b.length - a.length);
-      if (names.length === 0) {
-        return escapeHtml(text);
+      const urlRegex = /(https?:\/\/[^\s<>"']+)/g;
+      const mentionRe = names.length > 0 ? new RegExp("(@(?:" + names.map(escapeRegExp).join("|") + "))", "g") : null;
+
+      function linkifyPlain(chunk) {
+        return chunk.split(urlRegex).map(sub => {
+          if (/^https?:\/\//.test(sub)) {
+            const safeUrl = escapeHtml(sub);
+            return '<a href="' + safeUrl + '" target="_blank" rel="noopener noreferrer" style="color:#2563eb;text-decoration:underline;word-break:break-all;">' + safeUrl + '</a>';
+          }
+          return escapeHtml(sub);
+        }).join("");
       }
 
-      const pattern = new RegExp("(@(?:" + names.map(escapeRegExp).join("|") + "))", "g");
-      const parts = text.split(pattern);
+      if (!mentionRe) {
+        return linkifyPlain(text);
+      }
+
+      const parts = text.split(mentionRe);
       return parts.map(part => {
         if (part.startsWith("@") && nameSet.has(part.slice(1))) {
           const targetName = part.slice(1);
           const isMe = targetName === myName;
           return '<span class="mention-pill ' + (isMe ? "mention-me" : "") + '">' + escapeHtml(part) + '</span>';
         }
-        return escapeHtml(part);
+        return linkifyPlain(part);
       }).join("");
     }
 
@@ -5340,7 +5553,7 @@
       if (swRegistration) return swRegistration;
       try {
         swRegistration = await navigator.serviceWorker.register("/sw.js");
-        try { await swRegistration.update(); } catch (_) {}
+        try { await swRegistration.update(); } catch (_) { }
         return swRegistration;
       } catch (e) {
         return null;
@@ -5640,7 +5853,7 @@
           ctx.drawImage(img, 0, 0, w, h);
           const dataUrl = canvas.toDataURL("image/jpeg", 0.72);
           savedHeaderImage = dataUrl;
-          try { localStorage.setItem("va_player_header", dataUrl); } catch (err) {}
+          try { localStorage.setItem("va_player_header", dataUrl); } catch (err) { }
           sendSafe({
             action: "UPDATE_PROFILE",
             clientId,
@@ -5723,7 +5936,26 @@
       selectChatTarget(selId, stillValid ? prev : "");
     }
 
+    function updateChatSenderSelectors() {
+      document.querySelectorAll(".chat-sender-wrap").forEach(el => {
+        el.classList.toggle("hidden", !isGM);
+      });
+      if (!isGM) return;
+      const myAv = getAvatarSrc(savedAvatar, false);
+      const myNm = getCurrentPlayerName();
+      const sItems = [
+        { value: "", name: myNm, label: myNm, iconHtml: '<img src="' + myAv + '" onerror="this.onerror=null;this.src=DEFAULT_AVATAR;" />' },
+        { value: "__GM__", name: "GM", label: "GM", iconHtml: '<img src="/icon-192.png" alt="GM" />' }
+      ];
+      ["homeChatSenderSelect", "lobbyChatSenderSelect", "gameChatSenderSelect"].forEach(sid => {
+        if (document.getElementById(sid)) {
+          renderChatTargetPicker(sid, sItems);
+        }
+      });
+    }
+
     function updateChatTargetSelectors() {
+      updateChatSenderSelectors();
       const gmIconHtml = '<img src="/icon-192.png" alt="GM" />';
       const homeItems = [
         { value: "", name: "", label: "全体チャット", iconHtml: "<span>🌐</span>" },
@@ -5894,7 +6126,7 @@
       }
       if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
-        sendChat(inputId, targetSelectId);
+        sendChat(inputId, targetSelectId, inputId.replace('ChatInput', 'ChatSenderSelect'));
       }
     }
 
@@ -6526,7 +6758,7 @@
     });
 
     // --------- チャット送信＆描画 ---------
-    function sendChat(inputId, targetSelectId) {
+    function sendChat(inputId, targetSelectId, senderSelectId) {
       closeMentionPopup();
       const inp = document.getElementById(inputId);
       const text = inp.value.trim();
@@ -6535,6 +6767,8 @@
       const sel = targetSelectId ? document.getElementById(targetSelectId) : null;
       const toClientId = sel ? sel.value : "";
       const toName = (sel && sel.dataset) ? (sel.dataset.name || "") : "";
+      const sSel = senderSelectId ? document.getElementById(senderSelectId) : null;
+      const sendAsGm = Boolean(isGM && sSel && sSel.value === "__GM__");
 
       sendSafe({
         action: "SEND_CHAT",
@@ -6542,7 +6776,8 @@
         text,
         images: [],
         toClientId,
-        toName
+        toName,
+        sendAsGm
       });
       inp.value = "";
     }
@@ -6580,7 +6815,7 @@
       });
     }
 
-    async function sendChatPhotos(event, targetSelectId) {
+    async function sendChatPhotos(event, targetSelectId, senderSelectId) {
       const files = Array.from(event.target.files || []).slice(0, 5);
       event.target.value = "";
       if (files.length === 0) return;
@@ -6588,6 +6823,8 @@
       const sel = targetSelectId ? document.getElementById(targetSelectId) : null;
       const toClientId = sel ? sel.value : "";
       const toName = (sel && sel.dataset) ? (sel.dataset.name || "") : "";
+      const sSel = senderSelectId ? document.getElementById(senderSelectId) : null;
+      const sendAsGm = Boolean(isGM && sSel && sSel.value === "__GM__");
 
       const dataUrls = [];
       for (const f of files) {
@@ -6602,7 +6839,8 @@
         text: "",
         images: dataUrls,
         toClientId,
-        toName
+        toName,
+        sendAsGm
       });
     }
 
@@ -6649,10 +6887,11 @@
         if (m.isSystem) {
           return '<div class="chat-system-line" data-msgid="' + escapeHtml(m.msgId || "") + '">' + escapeHtml(m.text) + '（' + escapeHtml(m.time || "") + '）</div>';
         }
-        const isMe = m.clientId === clientId;
+        const isGmSender = m.clientId === "__GM__";
+        const isMe = (m.clientId === clientId) || (isGM && isGmSender);
         const isWhisper = Boolean(m.toClientId);
         const isMentioned = !isMe && isMentionedToMe(m.text);
-        const av = getAvatarSrc(m.avatar, false);
+        const av = isGmSender ? "/icon-192.png" : getAvatarSrc(m.avatar, false);
         const deletedBadge = m.isDeleted ? '<span class="title-badge badge-danger-pill" style="font-size:0.65rem;padding:1px 5px;margin-left:4px;">取消済</span>' : "";
 
         let whisperBadge = "";
@@ -6676,6 +6915,30 @@
         }
 
         const textHtml = m.text ? '<div>' + formatChatTextWithMentions(m.text) + '</div>' : "";
+        let mediaEmbedHtml = "";
+        if (m.text) {
+          const ytMatches = [];
+          const ytRe = /(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^\s]*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/g;
+          let ym;
+          while ((ym = ytRe.exec(m.text)) !== null && ytMatches.length < 2) {
+            if (!ytMatches.includes(ym[1])) ytMatches.push(ym[1]);
+          }
+          const twMatches = [];
+          const twRe = /https?:\/\/(?:www\.)?(?:x\.com|twitter\.com)\/[A-Za-z0-9_]{1,30}\/status\/(\d+)/g;
+          let tm;
+          while ((tm = twRe.exec(m.text)) !== null && twMatches.length < 2) {
+            const normTw = tm[0].replace("://x.com/", "://twitter.com/");
+            if (!twMatches.includes(normTw)) twMatches.push(normTw);
+          }
+          ytMatches.forEach(yid => {
+            mediaEmbedHtml += '<div style="margin-top:6px;position:relative;width:100%;max-width:340px;aspect-ratio:16/9;border-radius:6px;overflow:hidden;border:1px solid #e2e8f0;background:#0f172a;">' +
+              '<iframe src="https://www.youtube.com/embed/' + encodeURIComponent(yid) + '" style="position:absolute;inset:0;width:100%;height:100%;border:0;" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>';
+          });
+          twMatches.forEach(turl => {
+            mediaEmbedHtml += '<div class="chat-tweet-embed" style="margin-top:6px;max-width:340px;">' +
+              '<blockquote class="twitter-tweet" data-dnt="true"><a href="' + escapeHtml(turl) + '">' + escapeHtml(turl) + '</a></blockquote></div>';
+          });
+        }
         const imgs = Array.isArray(m.images) ? m.images : (m.image ? [m.image] : []);
         const imgHtml = imgs.length > 0
           ? '<div class="chat-images-grid">' + imgs.map(src => '<img class="chat-img" src="' + src + '" alt="送信画像" onclick="openImageInNewTab(this.src)" />').join("") + '</div>'
@@ -6701,24 +6964,33 @@
           const pickerOpen = (openReactionPickerKey === (boxId + ":" + m.msgId));
           const pickerHtml = pickerOpen
             ? '<div class="chat-react-picker">' + getAvailableChatReactionEmojis().map(em =>
-                '<button type="button" class="chat-react-choice" data-mid="' + escapeHtml(m.msgId) + '" data-emoji="' + escapeHtml(em) + '" data-global="' + isGlobalBox + '" onclick="sendChatReaction(this.dataset.mid, this.dataset.emoji, this.dataset.global)">' + em + '</button>'
-              ).join("") + '</div>'
+              '<button type="button" class="chat-react-choice" data-mid="' + escapeHtml(m.msgId) + '" data-emoji="' + escapeHtml(em) + '" data-global="' + isGlobalBox + '" onclick="sendChatReaction(this.dataset.mid, this.dataset.emoji, this.dataset.global)">' + em + '</button>'
+            ).join("") + '</div>'
             : "";
           reactionsHtml = '<div class="chat-reactions-row">' + pills +
             '<button type="button" class="chat-react-add-btn" title="リアクションを追加" data-box="' + escapeHtml(boxId) + '" data-mid="' + escapeHtml(m.msgId) + '" onclick="toggleReactionPicker(this.dataset.box, this.dataset.mid)">😊+</button>' +
             pickerHtml + '</div>';
         }
 
+        const profileClickAttr = isGmSender ? '' : (' style="cursor:pointer;text-decoration:underline;" data-uid="' + escapeHtml(m.clientId) + '" onclick="openUserProfileModal(this.dataset.uid)"');
+        const avatarClickAttr = isGmSender ? ' style="margin-top:2px;"' : (' style="margin-top:2px;cursor:pointer;" data-uid="' + escapeHtml(m.clientId) + '" onclick="openUserProfileModal(this.dataset.uid)"');
         return '<div class="chat-row ' + (isMe ? "me" : "") + ' ' + (isMentioned ? "mentioned" : "") + ' ' + (isWhisper ? "whisper" : "") + '" data-msgid="' + escapeHtml(m.msgId || "") + '">' +
-          '<img class="avatar-sm" src="' + av + '" style="margin-top:2px;cursor:pointer;" data-uid="' + escapeHtml(m.clientId) + '" onclick="openUserProfileModal(this.dataset.uid)" onerror="this.onerror=null;this.src=DEFAULT_AVATAR;" />' +
+          '<img class="avatar-sm" src="' + av + '"' + avatarClickAttr + ' onerror="this.onerror=null;this.src=DEFAULT_AVATAR;" />' +
           '<div class="chat-bubble">' +
-          '<div class="chat-meta"><span>' + whisperBadge + '<span style="cursor:pointer;text-decoration:underline;" data-uid="' + escapeHtml(m.clientId) + '" onclick="openUserProfileModal(this.dataset.uid)">' + escapeHtml(m.name) + '</span> ・ ' + escapeHtml(m.time || "") + '</span>' + delBtnHtml + '</div>' +
-          textHtml + imgHtml + reactionsHtml +
+          '<div class="chat-meta"><span>' + whisperBadge + '<span' + profileClickAttr + '>' + escapeHtml(m.name) + '</span> ・ ' + escapeHtml(m.time || "") + '</span>' + delBtnHtml + deletedBadge + '</div>' +
+          textHtml + mediaEmbedHtml + imgHtml + reactionsHtml +
           '</div></div>';
       });
       const prevScroll = box.scrollTop;
       const nearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 40;
       box.innerHTML = parts.join("") || '<div style="color:var(--muted);font-size:0.8rem;text-align:center;margin-top:50px;">まだメッセージはありません</div>';
+      if (box.querySelector(".twitter-tweet")) {
+        ensureTwitterWidgetsLoaded(() => {
+          if (window.twttr && window.twttr.widgets) {
+            window.twttr.widgets.load(box);
+          }
+        });
+      }
       if (nearBottom || prevScroll === 0) {
         box.scrollTop = box.scrollHeight;
       } else {
@@ -6879,25 +7151,10 @@
             try {
               if (savedHeaderImage) localStorage.setItem("va_player_header", savedHeaderImage);
               else localStorage.removeItem("va_player_header");
-            } catch (err) {}
+            } catch (err) { }
           }
-          const homeSt = document.getElementById("homeStaminaBadge");
-      if (homeSt && myProfileData && myProfileData.stamina) {
-        const stObj = myProfileData.stamina;
-        if (stObj.isInfinite || isGM) {
-          homeSt.textContent = "⚡ ∞";
-          homeSt.title = "GMはスタミナ無限";
-        } else {
-          homeSt.textContent = "⚡ " + stObj.value + "/" + (stObj.max || 120);
-          const minsFull = stObj.fullRecoverSec > 0 ? Math.ceil(stObj.fullRecoverSec / 60) : 0;
-          homeSt.title = minsFull > 0 ? ("満タンまで約" + minsFull + "分（12時間で満タン）") : "スタミナ満タン（12時間で満タン）";
-        }
-      }
-      const crBtn = document.getElementById("createRoomBtn");
-      if (crBtn) {
-        crBtn.textContent = isGM ? "ルームを作成する（GM: スタミナ∞）" : "ルームを作成する（スタミナ30消費）";
-      }
-      const homePt = document.getElementById("homePointBadge");
+          updateChatSenderSelectors();
+          const homePt = document.getElementById("homePointBadge");
           if (homePt) homePt.textContent = (myProfileData.points || 0) + " pt";
           renderDailyMissionCard();
           if (!document.getElementById("shopModalBackdrop").classList.contains("hidden")) {
@@ -6916,10 +7173,6 @@
           sysFlags.pointMultiplier = Number(msg.pointMultiplier || 1.0);
           sysFlags.pointEventExpiresAt = msg.pointEventExpiresAt || "";
           sysFlags.rawPointMultiplier = Number(msg.rawPointMultiplier || msg.pointMultiplier || 1.0);
-          sysFlags.staminaSpeedMultiplier = Number(msg.staminaSpeedMultiplier || 1.0);
-          sysFlags.staminaEventLabel = msg.staminaEventLabel || "";
-          sysFlags.staminaEventExpiresAt = msg.staminaEventExpiresAt || "";
-          sysFlags.rawStaminaSpeedMultiplier = Number(msg.rawStaminaSpeedMultiplier || msg.staminaSpeedMultiplier || 1.0);
           sysFlags.pointEventLabel = msg.pointEventLabel || "";
           sysFlags.adsPaused = Boolean(msg.adsPaused);
           sysFlags.adsManualPaused = Boolean(msg.adsManualPaused);
@@ -7021,6 +7274,7 @@
             document.getElementById("gmHeaderBadge").classList.remove("hidden");
             document.getElementById("gmTourneyOptionRow").classList.remove("hidden");
             updateCreateRoomButtonState();
+            updateChatSenderSelectors();
             renderRoomList(latestRoomsList);
             alert("管理者権限が有効化されました。");
             if (myProfileData) renderProfileModalContent(myProfileData, true);
@@ -7051,6 +7305,7 @@
             featuredDecks: msg.featuredDecks || [],
             animeAds: msg.animeAds || [],
             animeAdHistory: msg.animeAdHistory || [],
+            tournamentEntries: msg.tournamentEntries || [],
             rooms: msg.rooms || [],
             metrics: msg.metrics || {}
           };
@@ -7249,8 +7504,8 @@
       if (document.visibilityState === "visible") {
         if (!ws || ws.readyState !== WebSocket.OPEN) {
           initServiceWorker();
-    updateNotifToggleBtn();
-    connectWebSocket();
+          updateNotifToggleBtn();
+          connectWebSocket();
         } else if (activeRoomId) {
           ws.send(JSON.stringify({
             action: "RECONNECT",

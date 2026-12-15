@@ -124,14 +124,8 @@ double_points_mode: bool = False
 global_turn_time_limit: int = 0
 point_multiplier: float = 1.0
 point_event_expires_at: str = ""
-stamina_speed_multiplier: float = 1.0
-stamina_event_label: str = ""
-stamina_event_expires_at: str = ""
-STAMINA_MAX = 120
-STAMINA_CREATE_COST = 30
-STAMINA_RECOVER_PER_SEC = 120.0 / (12.0 * 3600.0)
-STAMINA_SHOP_COST = 30
-STAMINA_SHOP_GAIN = 120
+TOURNAMENT_ENTRY_COST = 3000
+TOURNAMENT_DEADLINE_ISO = "2027-09-15T23:59"
 
 
 def _is_event_active(expires_at_str: str) -> bool:
@@ -151,48 +145,6 @@ def get_effective_point_multiplier() -> float:
     if float(point_multiplier or 1.0) > 1.0 and not _is_event_active(point_event_expires_at):
         return 1.0
     return float(point_multiplier or 1.0)
-
-
-def get_effective_stamina_multiplier() -> float:
-    if float(stamina_speed_multiplier or 1.0) > 1.0 and not _is_event_active(stamina_event_expires_at):
-        return 1.0
-    return float(stamina_speed_multiplier or 1.0)
-
-
-def compute_current_stamina(user_rec: Dict[str, Any], is_gm: bool = False, mutate: bool = False) -> Dict[str, Any]:
-    if is_gm:
-        return {"value": STAMINA_MAX, "max": STAMINA_MAX, "isInfinite": True, "nextRecoverSec": 0, "fullRecoverSec": 0}
-    st = user_rec.setdefault("stats", {})
-    now_ts = time.time()
-    val = st.get("stamina_value")
-    upd = float(st.get("stamina_updated_at", 0.0) or 0.0)
-    if val is None or upd <= 0.0:
-        val_f = float(STAMINA_MAX)
-    else:
-        val_f = float(val)
-        if val_f < STAMINA_MAX:
-            elapsed = max(0.0, now_ts - upd)
-            rate = STAMINA_RECOVER_PER_SEC * get_effective_stamina_multiplier()
-            val_f = min(float(STAMINA_MAX), val_f + elapsed * rate)
-    if mutate:
-        st["stamina_value"] = round(val_f, 4)
-        st["stamina_updated_at"] = now_ts
-    cur_int = int(val_f)
-    rate = STAMINA_RECOVER_PER_SEC * get_effective_stamina_multiplier()
-    if val_f >= STAMINA_MAX or rate <= 0:
-        next_sec = 0
-        full_sec = 0
-    else:
-        frac_needed = (cur_int + 1) - val_f
-        next_sec = max(1, int(round(frac_needed / rate)))
-        full_sec = max(1, int(round((STAMINA_MAX - val_f) / rate)))
-    return {
-        "value": cur_int,
-        "max": STAMINA_MAX,
-        "isInfinite": False,
-        "nextRecoverSec": next_sec,
-        "fullRecoverSec": full_sec,
-    }
 point_event_label: str = ""
 ads_paused: bool = False
 ads_auto_paused: bool = False
@@ -419,9 +371,6 @@ async def on_startup():
         globals()["point_multiplier"] = float(cfg.get("point_multiplier", 1.0) or 1.0)
         globals()["point_event_label"] = str(cfg.get("point_event_label", "") or "")
         globals()["point_event_expires_at"] = str(cfg.get("point_event_expires_at", "") or "")
-        globals()["stamina_speed_multiplier"] = float(cfg.get("stamina_speed_multiplier", 1.0) or 1.0)
-        globals()["stamina_event_label"] = str(cfg.get("stamina_event_label", "") or "")
-        globals()["stamina_event_expires_at"] = str(cfg.get("stamina_event_expires_at", "") or "")
         globals()["ads_paused"] = bool(cfg.get("ads_paused", False))
         init_ads = await db.get_anime_ads()
         globals()["ads_auto_paused"] = (len(init_ads) >= MAX_ACTIVE_ANIME_ADS)
@@ -658,10 +607,6 @@ async def broadcast_system_status():
             "pointEventLabel": point_event_label if get_effective_point_multiplier() > 1.0 else "",
             "pointEventExpiresAt": point_event_expires_at,
             "rawPointMultiplier": point_multiplier,
-            "staminaSpeedMultiplier": get_effective_stamina_multiplier(),
-            "staminaEventLabel": stamina_event_label if get_effective_stamina_multiplier() > 1.0 else "",
-            "staminaEventExpiresAt": stamina_event_expires_at,
-            "rawStaminaSpeedMultiplier": stamina_speed_multiplier,
             "adsPaused": bool(ads_paused or ads_auto_paused),
             "adsManualPaused": bool(ads_paused),
             "adsAutoPaused": bool(ads_auto_paused),
@@ -1030,7 +975,7 @@ def build_public_profile_payload(user_rec: Dict[str, Any], viewer_id: str = "", 
         "maxFavoriteDecks": db.get_max_favorite_decks(user_rec) if is_self else db.MAX_FAVORITE_DECKS,
         "extraDeckSlots": int(st.get("extra_deck_slots", 0) or 0) if is_self else 0,
         "points": int(st.get("points", 0) or 0) if can_view_private else 0,
-        "stamina": compute_current_stamina(user_rec, is_gm=(is_self and viewer_is_gm), mutate=False) if is_self else None,
+        "tournamentEntry": bool(st.get("tournament_entry", False)) if is_self else False,
         "unlockedReactions": list(st.get("unlocked_reactions", []) or []) if is_self else [],
         "dailyMission": build_daily_mission_payload(user_rec) if is_self else None,
         "transferCode": user_rec.get("transfer_code", "") if is_self else "",
@@ -1109,8 +1054,6 @@ class GameRoom:
         self.ai_configs: List[dict] = (settings.get("aiList") or [])[:10]
         self.event_info: Optional[dict] = settings.get("eventInfo")
         self.match_count = 0
-        self.stamina_host_id: str = ""
-        self.stamina_spent: int = 0
         self.game_started_once: bool = False
         self.chat_messages: List[dict] = []
         self.voice_peers: Dict[str, dict] = {}
@@ -2423,37 +2366,6 @@ async def run_ai_turns_if_needed(room: GameRoom):
         room.ai_task_running = False
 
 
-async def refund_unstarted_room_stamina(room: GameRoom):
-    if room.game_started_once or room.stamina_spent <= 0 or not room.stamina_host_id:
-        return
-    refund_amt = room.stamina_spent
-    host_cid = room.stamina_host_id
-    room.stamina_spent = 0
-    try:
-        h_rec = await db.get_or_create_user(host_cid)
-        info = compute_current_stamina(h_rec, is_gm=False, mutate=True)
-        h_rec.setdefault("stats", {})["stamina_value"] = round(float(h_rec["stats"].get("stamina_value", info["value"])) + refund_amt, 4)
-        await db.save_user(h_rec)
-        u_obj = connected_users.get(host_cid)
-        h_ws = u_obj.get("ws") if u_obj else None
-        if h_ws:
-            is_gm_h = bool(u_obj.get("is_gm", False))
-            fdata = await build_friends_detail_list(h_rec)
-            await h_ws.send_text(json.dumps({
-                "type": "MY_PROFILE_DATA",
-                "profile": build_public_profile_payload(h_rec, host_cid, is_gm_h),
-                "friendsData": fdata,
-                "isGM": is_gm_h,
-            }, ensure_ascii=False))
-            await h_ws.send_text(json.dumps({
-                "type": "TOAST_ALERT",
-                "title": "スタミナ返還",
-                "body": f"ゲーム未開始で解散したためスタミナ +{refund_amt} を返還しました。",
-            }, ensure_ascii=False))
-    except Exception as e:
-        print(f"スタミナ返還エラー: {e}")
-
-
 async def dissolve_room_by_gm(room: GameRoom, reason: str = "GM権限によりルームが解散されました。"):
     if room.turn_timer_task and not room.turn_timer_task.done():
         room.turn_timer_task.cancel()
@@ -2466,7 +2378,6 @@ async def dissolve_room_by_gm(room: GameRoom, reason: str = "GM権限により�
         except Exception:
             pass
     room.custom_actors.clear()
-    await refund_unstarted_room_stamina(room)
     rooms.pop(room.room_id, None)
     await broadcast_online_users()
     await broadcast_room_list()
@@ -2534,7 +2445,6 @@ async def remove_user_from_room(client_id: str, room: GameRoom, kicked_by_gm: bo
         if room.turn_timer_task and not room.turn_timer_task.done():
             room.turn_timer_task.cancel()
         room.custom_actors.clear()
-        await refund_unstarted_room_stamina(room)
         rooms.pop(room.room_id, None)
         await broadcast_online_users()
         await broadcast_room_list()
@@ -2980,8 +2890,10 @@ async def websocket_endpoint(ws: WebSocket):
                                 "maintenanceMode": maintenance_mode,
                                 "doublePointsMode": double_points_mode,
                                 "turnTimeLimit": global_turn_time_limit,
-                                "pointMultiplier": point_multiplier,
-                                "pointEventLabel": point_event_label,
+                                "pointMultiplier": get_effective_point_multiplier(),
+                                "pointEventLabel": point_event_label if get_effective_point_multiplier() > 1.0 else "",
+                                "pointEventExpiresAt": point_event_expires_at,
+                                "rawPointMultiplier": point_multiplier,
                                 "adsPaused": bool(ads_paused or ads_auto_paused),
                                 "adsManualPaused": bool(ads_paused),
                                 "adsAutoPaused": bool(ads_auto_paused),
@@ -3789,18 +3701,29 @@ async def websocket_endpoint(ws: WebSocket):
                             await db.save_user(user_rec)
                             ok = True
                             msg_out = f"「{pack['name']}」（{' '.join(pack['emojis'])}）を解放しました！"
-                    elif item_id == "stamina_full":
-                        if is_gm_session:
-                            msg_out = "GMはスタミナ無限のため交換不要です。"
-                        elif cur_pt < STAMINA_SHOP_COST:
-                            msg_out = f"ポイントが不足しています（必要: {STAMINA_SHOP_COST}pt / 所持: {cur_pt}pt）。"
+                    elif item_id == "tournament_entry":
+                        existing_entries = await db.get_tournament_entries()
+                        already_entered = bool(st.get("tournament_entry", False)) or any(e.get("client_id") == client_id for e in existing_entries)
+                        if already_entered:
+                            msg_out = "すでに公式大会予選にエントリー済みです。"
+                        elif not _is_event_active(TOURNAMENT_DEADLINE_ISO):
+                            msg_out = "エントリー受付期間（9月15日まで）は終了しました。"
+                        elif cur_pt < TOURNAMENT_ENTRY_COST:
+                            msg_out = f"ポイントが不足しています（必要: {TOURNAMENT_ENTRY_COST}pt / 所持: {cur_pt}pt）。"
                         else:
-                            compute_current_stamina(user_rec, is_gm=False, mutate=True)
-                            st["points"] = cur_pt - STAMINA_SHOP_COST
-                            st["stamina_value"] = round(float(st.get("stamina_value", 0.0) or 0.0) + STAMINA_SHOP_GAIN, 4)
+                            st["points"] = cur_pt - TOURNAMENT_ENTRY_COST
+                            st["tournament_entry"] = True
                             await db.save_user(user_rec)
+                            jst = datetime.timezone(datetime.timedelta(hours=9))
+                            now_str = datetime.datetime.now(jst).strftime("%Y-%m-%d %H:%M")
+                            await db.add_tournament_entry(
+                                client_id,
+                                str(user_rec.get("name", "") or "プレイヤー"),
+                                str(user_rec.get("avatar", "") or ""),
+                                now_str,
+                            )
                             ok = True
-                            msg_out = f"スタミナを +{STAMINA_SHOP_GAIN} 回復しました！（現在: {int(st['stamina_value'])}）"
+                            msg_out = "サークルの声優カード公式大会予選にエントリーしました！"
                     else:
                         msg_out = "無効なショップアイテムです。"
 
@@ -3923,6 +3846,7 @@ async def websocket_endpoint(ws: WebSocket):
                                 "animeAds": await db.get_anime_ads(),
                                 "animeAdHistory": await db.get_anime_ad_history(),
                                 "tempActorLogs": await db.get_temp_actor_logs(),
+                                "tournamentEntries": await db.get_tournament_entries(),
                                 "chatArchive7d": await db.get_gm_chat_archive_7d(),
                                 "rooms": get_room_list_data(viewer_id=client_id, is_gm=True),
                                 "metrics": get_server_metrics(),
@@ -4111,24 +4035,12 @@ async def websocket_endpoint(ws: WebSocket):
                         point_event_label = str(data["pointEventLabel"] or "").strip()[:40]
                     if "pointEventExpiresAt" in data:
                         point_event_expires_at = str(data["pointEventExpiresAt"] or "").strip()[:30]
-                    if "staminaSpeedMultiplier" in data:
-                        try:
-                            stamina_speed_multiplier = max(0.5, min(10.0, round(float(data["staminaSpeedMultiplier"]), 2)))
-                        except Exception:
-                            pass
-                    if "staminaEventLabel" in data:
-                        stamina_event_label = str(data["staminaEventLabel"] or "").strip()[:40]
-                    if "staminaEventExpiresAt" in data:
-                        stamina_event_expires_at = str(data["staminaEventExpiresAt"] or "").strip()[:30]
                     if "adsPaused" in data:
                         ads_paused = bool(data["adsPaused"])
                     await db.save_system_config({
                         "point_multiplier": point_multiplier,
                         "point_event_label": point_event_label,
                         "point_event_expires_at": point_event_expires_at,
-                        "stamina_speed_multiplier": stamina_speed_multiplier,
-                        "stamina_event_label": stamina_event_label,
-                        "stamina_event_expires_at": stamina_event_expires_at,
                         "ads_paused": ads_paused,
                     })
                     await broadcast_system_status()
@@ -4234,8 +4146,14 @@ async def websocket_endpoint(ws: WebSocket):
                         u = connected_users.get(client_id, {})
                         name = u.get("name") or data.get("playerName", "プレイヤー")
                         avatar = u.get("avatar", "")
+                        send_as_gm = bool(data.get("sendAsGm", False)) and is_gm_session
+                        sender_cid = "__GM__" if send_as_gm else client_id
+                        sender_name = "GM" if send_as_gm else name
+                        sender_avatar = "/icon-192.png" if send_as_gm else avatar
 
-                        is_gm_target = (to_cid == "__GM__") or text.lower().startswith("@gm ") or text.lower() == "@gm" or text.startswith("＠GM ") or text.startswith("＠gm ")
+                        is_gm_target = (not send_as_gm) and (
+                            (to_cid == "__GM__") or text.lower().startswith("@gm ") or text.lower() == "@gm" or text.startswith("＠GM ") or text.startswith("＠gm ")
+                        )
                         if is_gm_target:
                             if to_cid == "__GM__":
                                 gm_body = text.strip()
@@ -4275,15 +4193,19 @@ async def websocket_endpoint(ws: WebSocket):
                                             pass
                             continue
 
+                        if send_as_gm and to_cid == "__GM__":
+                            to_cid = ""
+                            to_name = ""
+
                         if current_room:
                             current_room.add_chat(
-                                client_id, name, avatar, text, images=images, is_system=False,
+                                sender_cid, sender_name, sender_avatar, text, images=images, is_system=False,
                                 to_client_id=to_cid, to_name=to_name
                             )
                             await current_room.broadcast_chat_only()
                         else:
                             await add_global_chat(
-                                client_id, name, avatar, text, images=images, is_system=False,
+                                sender_cid, sender_name, sender_avatar, text, images=images, is_system=False,
                                 to_client_id=to_cid, to_name=to_name
                             )
                             await broadcast_global_chat()
@@ -4292,9 +4214,9 @@ async def websocket_endpoint(ws: WebSocket):
                             asyncio.create_task(
                                 send_web_push_to_users(
                                     [to_cid],
-                                    title=f"個別メッセージ（{name}）",
+                                    title=f"個別メッセージ（{sender_name}）",
                                     body=preview_txt,
-                                    tag=f"whisper-{client_id}",
+                                    tag=f"whisper-{sender_cid}",
                                     url="/",
                                 )
                             )
@@ -4334,19 +4256,6 @@ async def websocket_endpoint(ws: WebSocket):
                             )
                         )
                         continue
-
-                    stamina_spent_now = 0
-                    if not is_gm_session:
-                        st_info = compute_current_stamina(user_rec, is_gm=False, mutate=True)
-                        if st_info["value"] < STAMINA_CREATE_COST:
-                            await ws.send_text(json.dumps({
-                                "type": "ERROR",
-                                "message": f"スタミナが不足しています（必要: {STAMINA_CREATE_COST} / 現在: {st_info['value']}）。ショップで回復するか回復をお待ちください。",
-                            }, ensure_ascii=False))
-                            continue
-                        user_rec.setdefault("stats", {})["stamina_value"] = round(float(user_rec["stats"].get("stamina_value", st_info["value"])) - STAMINA_CREATE_COST, 4)
-                        await db.save_user(user_rec)
-                        stamina_spent_now = STAMINA_CREATE_COST
 
                     if current_room and current_room.room_id in rooms:
                         await remove_user_from_room(client_id, current_room)
@@ -4401,18 +4310,8 @@ async def websocket_endpoint(ws: WebSocket):
                     custom_only = [ca for ca in (settings.get("customActors") or []) if ca and ca not in base_actor_set]
                     if custom_only:
                         asyncio.create_task(db.record_temp_actors(custom_only, room_name, name))
-                    room.stamina_host_id = client_id
-                    room.stamina_spent = stamina_spent_now
                     rooms[rid] = room
                     current_room = room
-                    if stamina_spent_now > 0:
-                        f_data_cr = await build_friends_detail_list(user_rec)
-                        await ws.send_text(json.dumps({
-                            "type": "MY_PROFILE_DATA",
-                            "profile": build_public_profile_payload(user_rec, client_id, is_gm_session),
-                            "friendsData": f_data_cr,
-                            "isGM": is_gm_session,
-                        }, ensure_ascii=False))
                     connected_users[client_id] = {
                         "id": client_id,
                         "name": name,
