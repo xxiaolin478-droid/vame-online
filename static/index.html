@@ -11,6 +11,11 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/icon.svg" />
   <title>声優カードONLINE</title>
+  <meta name="description" content="アニメ・声優カードで遊ぶオンライン対戦＆協力カードゲーム！フレンド対戦や再現AIとのバトルも楽しめます。" />
+  <meta property="og:title" content="声優カードONLINE" />
+  <meta property="og:description" content="アニメ・声優カードで遊ぶオンライン対戦＆協力カードゲーム！フレンド対戦や再現AIとのバトルも楽しめます。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="/icon-512.png" />
   <style>
     :root {
       --bg: #f1f5f9;
@@ -297,9 +302,38 @@
       padding: 1px 7px;
       border-radius: 4px;
       max-width: 100%;
+      min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      vertical-align: middle;
+    }
+
+    .title-badge-inner {
+      display: inline-block;
+      white-space: nowrap;
+    }
+
+    .title-badge.is-marquee {
+      justify-content: flex-start;
+      text-overflow: clip;
+    }
+
+    .title-badge.is-marquee .title-badge-inner {
+      animation: titleMarqueeScroll var(--marquee-dur, 7s) linear infinite alternate;
+    }
+
+    @keyframes titleMarqueeScroll {
+
+      0%,
+      15% {
+        transform: translateX(0);
+      }
+
+      85%,
+      100% {
+        transform: translateX(calc(-1 * var(--marquee-dist, 40px)));
+      }
     }
 
     .title-green {
@@ -1947,12 +1981,7 @@
   <div id="toastContainer" class="toast-container"></div>
 
   <!-- ========== BANロックアウト画面 ========== -->
-  <div id="banLockoutScreen" class="ban-overlay hidden">
-    <h2 style="color:#f87171; border:none; padding:0; font-size:1.2rem;">アクセス制限中</h2>
-    <p id="banLockoutMsg" style="font-size:0.9rem; color:#cbd5e1; max-width:420px; margin-top:8px;">
-      このアカウントは管理者によりアクセス制限（BAN）されています。
-    </p>
-  </div>
+  <div id="banLockoutScreen" class="ban-overlay hidden"></div>
 
   <!-- ========== プロフィール＆戦績＆称号＆設定統合モーダル ========== -->
   <div id="profileModalBackdrop" class="modal-backdrop hidden" onclick="if(event.target===this) closeProfileModal()">
@@ -2178,7 +2207,7 @@
         <div
           style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
           <div style="font-weight:bold;font-size:0.86rem;color:#1e3a8a;">
-            今日のデイリーミッション（200枚以上の部屋限定）
+            今日のデイリーミッション
           </div>
           <div id="dailyMissionStatusBadge" style="font-size:0.74rem;font-weight:bold;"></div>
         </div>
@@ -2249,7 +2278,7 @@
           <div class="form-row" style="background:#f8fafc;padding:7px 9px;border:1px solid #cbd5e1;border-radius:5px;">
             <label style="display:flex;align-items:center;gap:6px;margin:0;cursor:pointer;color:#1e293b;">
               <input type="checkbox" id="friendsOnlyRoomCheck" style="width:auto;" />
-              <span>フレンド限定ルーム（フレンド同士のみ入室可能）</span>
+              <span>フレンド限定ルーム</span>
             </label>
           </div>
 
@@ -3202,7 +3231,26 @@
     function renderTitleBadge(label, color = "gold") {
       if (!label) return "";
       const cls = ["green", "blue", "silver", "gold", "red"].includes(color) ? "title-" + color : "title-gold";
-      return '<span class="title-badge ' + cls + '">' + escapeHtml(label) + '</span>';
+      return '<span class="title-badge ' + cls + '"><span class="title-badge-inner">' + escapeHtml(label) + '</span></span>';
+    }
+
+    function applyTitleBadgeMarquees(rootEl) {
+      const scope = rootEl || document;
+      requestAnimationFrame(() => {
+        scope.querySelectorAll(".title-badge").forEach(badge => {
+          const inner = badge.querySelector(".title-badge-inner");
+          if (!inner) return;
+          badge.classList.remove("is-marquee");
+          badge.style.removeProperty("--marquee-dist");
+          badge.style.removeProperty("--marquee-dur");
+          const overflow = inner.scrollWidth - badge.clientWidth;
+          if (overflow > 2) {
+            badge.style.setProperty("--marquee-dist", (overflow + 8) + "px");
+            badge.style.setProperty("--marquee-dur", Math.max(4, Math.min(14, (overflow + 8) / 22)).toFixed(1) + "s");
+            badge.classList.add("is-marquee");
+          }
+        });
+      });
     }
 
     function renderStackedUserHtml(opts) {
@@ -4300,6 +4348,7 @@
       }
       html += '</div>';
       bodyEl.innerHTML = html;
+      applyTitleBadgeMarquees(bodyEl);
     }
 
     // --------- 統合プロフィール・戦績・称号 ---------
@@ -4513,9 +4562,9 @@
       const eqList = prof.equippedTitles || [];
       const eqBadgesHtml = eqList.length > 0
         ? eqList.map((t, idx) =>
-          '<span style="display:inline-flex;align-items:center;gap:2px;">' +
+          '<span style="display:inline-flex;align-items:center;gap:2px;max-width:100%;min-width:0;">' +
           renderTitleBadge(t.label, t.color || "gold") +
-          (isSelf ? '<button type="button" class="btn btn-outline btn-xs" style="padding:1px 5px;font-size:0.66rem;" title="枠' + (idx + 1) + 'を外す" data-tlabel="' + escapeHtml(t.label) + '" onclick="toggleEquipTitleSlot(this.dataset.tlabel)">×</button>' : '') +
+          (isSelf ? '<button type="button" class="btn btn-outline btn-xs" style="padding:1px 5px;font-size:0.66rem;flex-shrink:0;" title="枠' + (idx + 1) + 'を外す" data-tlabel="' + escapeHtml(t.label) + '" onclick="toggleEquipTitleSlot(this.dataset.tlabel)">×</button>' : '') +
           '</span>'
         ).join(" ")
         : '<span style="font-size:0.76rem;color:var(--muted);">称号未セット</span>';
@@ -4545,9 +4594,9 @@
         : '') +
         '<div style="display:flex; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap;">' +
         '<img src="' + av + '" class="avatar-preview" onerror="this.onerror=null;this.src=DEFAULT_AVATAR;" />' +
-        '<div style="min-width:0; flex:1;">' +
+        '<div style="min-width:0; flex:1; max-width:100%; overflow:hidden;">' +
         '<div style="font-size:1rem; font-weight:bold; word-break:break-word;">' + escapeHtml(prof.name) + ' <span style="font-size:0.74rem;color:var(--muted);">ID: ' + escapeHtml(prof.clientId) + '</span></div>' +
-        '<div style="margin-top:4px; display:flex; flex-wrap:wrap; gap:4px; align-items:center;">' + eqBadgesHtml + '</div>' +
+        '<div style="margin-top:4px; display:flex; flex-wrap:wrap; gap:4px; align-items:center; max-width:100%; min-width:0;">' + eqBadgesHtml + '</div>' +
         '<div style="font-size:0.73rem;color:var(--muted);margin-top:4px;">プレイヤーLv.' + gLv.level + '（習得アニメ ' + gLv.distinctAnimes + '種） ／ ログイン ' + (prof.loginDays || 0) + '日（最終: ' + escapeHtml(prof.lastLoginAt || "-") + '）</div>' +
         '</div>' + friendBtnHtml + '</div>';
 
@@ -7078,9 +7127,12 @@
 
         if (msg.type === "BANNED_LOCKOUT") {
           const banEl = document.getElementById("banLockoutScreen");
-          const banMsgEl = document.getElementById("banLockoutMsg");
-          if (banMsgEl && msg.message) banMsgEl.textContent = msg.message;
-          if (banEl) banEl.classList.remove("hidden");
+          if (banEl) {
+            const mTxt = escapeHtml(msg.message || "このアカウントは管理者によりアクセス制限（BAN）されています。");
+            banEl.innerHTML = '<h2 style="color:#f87171; border:none; padding:0; font-size:1.2rem;">アクセス制限中</h2>' +
+              '<p id="banLockoutMsg" style="font-size:0.9rem; color:#cbd5e1; max-width:420px; margin-top:8px;">' + mTxt + '</p>';
+            banEl.classList.remove("hidden");
+          }
           return;
         }
 
@@ -7142,6 +7194,7 @@
           document.getElementById("myEquippedTitlePreview").innerHTML = myProfileData.equippedTitle
             ? renderTitleBadge(myProfileData.equippedTitle, myProfileData.equippedColor || "gold")
             : '<span style="font-size:0.74rem;color:var(--muted);">称号未セット</span>';
+          applyTitleBadgeMarquees(document.getElementById("myEquippedTitlePreview"));
 
           const gLv = (myProfileData.ghostLevel) ? myProfileData.ghostLevel.level : 1;
           document.getElementById("myGhostLevelPreview").textContent =
@@ -7349,14 +7402,16 @@
           return;
         }
         if (msg.type === "ONLINE_USERS") {
-          onlineUsersList = msg.users || [];
+          onlineUsersList = Array.isArray(msg.users) ? msg.users : [];
           renderOnlineUsers(onlineUsersList);
-          updateChatTargetSelectors();
-          if (!document.getElementById("friendsModalBackdrop").classList.contains("hidden")) {
-            renderFriendsModalContent();
+          try { updateChatTargetSelectors(); } catch (e) { }
+          const frBd = document.getElementById("friendsModalBackdrop");
+          if (frBd && !frBd.classList.contains("hidden")) {
+            try { renderFriendsModalContent(); } catch (e) { }
           }
-          if (!document.getElementById("gmTourneyCandidatesBox").classList.contains("hidden")) {
-            renderTourneyCandidateCheckboxes();
+          const gmtBox = document.getElementById("gmTourneyCandidatesBox");
+          if (gmtBox && !gmtBox.classList.contains("hidden")) {
+            try { renderTourneyCandidateCheckboxes(); } catch (e) { }
           }
           return;
         }
@@ -7498,6 +7553,7 @@
         return '<li>' + stackedHtml + '<span class="status-tag">' + escapeHtml(u.status) + '</span></li>';
       });
       ul.innerHTML = parts.join("");
+      applyTitleBadgeMarquees(ul);
     }
 
     document.addEventListener("visibilitychange", () => {

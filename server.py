@@ -2868,8 +2868,12 @@ async def websocket_endpoint(ws: WebSocket):
                         "room_id": room_id,
                         "is_gm": is_gm_session,
                     }
+                    await broadcast_online_users()
 
-                    await ensure_daily_pickup_actors(db.today_jst_date())
+                    try:
+                        await ensure_daily_pickup_actors(db.today_jst_date())
+                    except Exception as e:
+                        print(f"daily pickup error: {e}")
                     friends_data = await build_friends_detail_list(user_rec)
                     await ws.send_text(
                         json.dumps(
