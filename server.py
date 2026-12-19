@@ -883,9 +883,9 @@ async def notify_friends_user_login(login_client_id: str, name: str, avatar: str
     async def _push_with_log(ids, title, body, tag):
         try:
             r = await send_web_push_to_users(ids, title=title, body=body, tag=tag, url="/", force_show=True)
-            print(f"[LoginPush] title={title} targets={ids} result={r}")
+            print(f"[LoginPush] title={title} targets={ids} result={r}", flush=True)
         except Exception as ex:
-            print(f"[LoginPush] ERROR title={title} targets={ids}: {ex}")
+            print(f"[LoginPush] ERROR title={title} targets={ids}: {ex}", flush=True)
 
     if target_fids:
         asyncio.create_task(_push_with_log(
@@ -905,6 +905,11 @@ async def notify_friends_user_login(login_client_id: str, name: str, avatar: str
         if u.get("is_gm"):
             gm_ids_set.add(cid)
     target_gms = [gid for gid in gm_ids_set if gid and gid != login_client_id and gid not in target_fids]
+    print(
+        f"[LoginPush] login={login_client_id} target_fids={target_fids} "
+        f"gm_ids_set={sorted(gm_ids_set)} target_gms={target_gms}",
+        flush=True,
+    )
     if target_gms:
         gm_payload = json.dumps(
             {
@@ -2899,7 +2904,10 @@ async def websocket_endpoint(ws: WebSocket):
 
                     if check_gm_credentials(client_id, gm_key_attempt):
                         is_gm_session = True
-                        asyncio.create_task(db.register_gm_id(client_id))
+                        try:
+                            await db.register_gm_id(client_id)
+                        except Exception as ex:
+                            print(f"[LoginPush] register_gm_id ERROR cid={client_id}: {ex}", flush=True)
 
                     user_rec = await db.get_or_create_user(client_id, name, record_login=is_first_login)
 
@@ -3019,7 +3027,14 @@ async def websocket_endpoint(ws: WebSocket):
                     now_login_ts = time.time()
                     prev_notify_ts = last_friend_login_notify_ts.get(client_id, 0.0)
                     was_online = bool(existing and existing.get("ws") is not None)
-                    if (is_first_login or not was_online) and (now_login_ts - prev_notify_ts >= 5.0):
+                    cooldown_ok = (now_login_ts - prev_notify_ts >= 5.0)
+                    print(
+                        f"[LoginCheck] cid={client_id} name={user_rec.get('name') or name} "
+                        f"is_gm={is_gm_session} first={is_first_login} was_online={was_online} "
+                        f"cooldown_ok={cooldown_ok} friends={my_friends_list}",
+                        flush=True,
+                    )
+                    if (is_first_login or not was_online) and cooldown_ok:
                         last_friend_login_notify_ts[client_id] = now_login_ts
                         await notify_friends_user_login(client_id, user_rec.get("name") or name, avatar, my_friends_list)
                     continue
