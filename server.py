@@ -880,17 +880,20 @@ async def notify_friends_user_login(login_client_id: str, name: str, avatar: str
                 await ws.send_text(payload)
             except Exception:
                 pass
+    async def _push_with_log(ids, title, body, tag):
+        try:
+            r = await send_web_push_to_users(ids, title=title, body=body, tag=tag, url="/", force_show=True)
+            print(f"[LoginPush] title={title} targets={ids} result={r}")
+        except Exception as ex:
+            print(f"[LoginPush] ERROR title={title} targets={ids}: {ex}")
+
     if target_fids:
-        asyncio.create_task(
-            send_web_push_to_users(
-                target_fids,
-                title="フレンドログイン",
-                body=f"{name} さんがログインしました",
-                tag=f"friend-login-{login_client_id}-{ts_tag}",
-                url="/",
-                force_show=True,
-            )
-        )
+        asyncio.create_task(_push_with_log(
+            target_fids,
+            "フレンドログイン",
+            f"{name} さんがログインしました",
+            f"friend-login-{login_client_id}-{ts_tag}",
+        ))
 
     # Notify ALL GM accounts on ANY player login
     gm_ids_set = set(GM_ALLOWED_IDS or [])
@@ -922,16 +925,12 @@ async def notify_friends_user_login(login_client_id: str, name: str, avatar: str
                     await ws.send_text(gm_payload)
                 except Exception:
                     pass
-        asyncio.create_task(
-            send_web_push_to_users(
-                target_gms,
-                title="プレイヤーログイン",
-                body=f"{name} さんがログインしました（{now_str}）",
-                tag=f"gm-login-{login_client_id}-{ts_tag}",
-                url="/",
-                force_show=True,
-            )
-        )
+        asyncio.create_task(_push_with_log(
+            target_gms,
+            "プレイヤーログイン",
+            f"{name} さんがログインしました（{now_str}）",
+            f"gm-login-{login_client_id}-{ts_tag}",
+        ))
 
 
 async def build_friends_detail_list(user_rec: Dict[str, Any]) -> Dict[str, Any]:
@@ -1553,12 +1552,17 @@ class GameRoom:
                     and self.turn == expected_turn
                     and self.current_pid == expected_pid
                 ):
+                    # Detach self BEFORE check_victory_and_advance() calls schedule_turn_timer(),
+                    # otherwise this running task cancels itself before await self.broadcast()!
+                    self.turn_timer_task = None
                     p = self.players[self.current_pid]
+                    endless_flag = bool(self.settings.get("endlessMode", False))
                     if p["hand"]:
                         discarded = p["hand"].pop(0)
-                        drawn = self.draw_card()
-                        if drawn:
-                            p["hand"].append(drawn)
+                        if not endless_flag:
+                            drawn = self.draw_card()
+                            if drawn:
+                                p["hand"].append(drawn)
                         act_msg = f"{p['name']}: 時間切れのため強制パス（{discarded}を交換）"
                     else:
                         act_msg = f"{p['name']}: 時間切れのためスキップ"
@@ -3015,7 +3019,7 @@ async def websocket_endpoint(ws: WebSocket):
                     now_login_ts = time.time()
                     prev_notify_ts = last_friend_login_notify_ts.get(client_id, 0.0)
                     was_online = bool(existing and existing.get("ws") is not None)
-                    if (is_first_login or not was_online) and (now_login_ts - prev_notify_ts >= 60.0):
+                    if (is_first_login or not was_online) and (now_login_ts - prev_notify_ts >= 5.0):
                         last_friend_login_notify_ts[client_id] = now_login_ts
                         await notify_friends_user_login(client_id, user_rec.get("name") or name, avatar, my_friends_list)
                     continue
@@ -4125,6 +4129,11 @@ async def websocket_endpoint(ws: WebSocket):
                         "double_points_mode": double_points_mode,
                         "turn_time_limit": global_turn_time_limit,
                     })
+                    if "turnTimeLimit" in data:
+                        for active_r in list(rooms.values()):
+                            if active_r.phase == "PLAYING":
+                                active_r.schedule_turn_timer()
+                                await active_r.broadcast()
                     await broadcast_system_status()
                     continue
 

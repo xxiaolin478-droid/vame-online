@@ -1877,6 +1877,12 @@
       border: 1px solid #facc15;
     }
 
+    .sys-pill.sys-adspaused {
+      background: #ffedd5;
+      color: #9a3412;
+      border: 1px solid #fb923c;
+    }
+
     #friendsModalBackdrop {
       z-index: 1000;
     }
@@ -2952,6 +2958,20 @@
       adsManualPaused: false,
       adsAutoPaused: false
     };
+    try {
+      const _savedFlags = localStorage.getItem("va_sys_flags");
+      if (_savedFlags) {
+        const _p = JSON.parse(_savedFlags);
+        if (_p && typeof _p === "object") {
+          sysFlags = { ...sysFlags, ..._p };
+        }
+      }
+    } catch (e) { }
+    function saveSysFlagsCache() {
+      try {
+        localStorage.setItem("va_sys_flags", JSON.stringify(sysFlags));
+      } catch (e) { }
+    }
     let activeAnimeAds = [];
     let twitterWidgetsLoading = false;
     const twitterWidgetsCallbacks = [];
@@ -3824,8 +3844,12 @@
         const exp = sysFlags.pointEventExpiresAt ? (" 〜" + escapeHtml(sysFlags.pointEventExpiresAt.replace("T", " "))) : "";
         pills.push('<span class="sys-pill sys-ptmult">ポイント' + sysFlags.pointMultiplier + '倍イベント中' + lbl + exp + '</span>');
       }
+      if (sysFlags.adsPaused) {
+        const reason = sysFlags.adsManualPaused ? "手動" : (sysFlags.adsAutoPaused ? "満員" : "停止");
+        pills.push('<span class="sys-pill sys-adspaused">広告受付停止中（' + reason + '）</span>');
+      }
       if (sysFlags.turnTimeLimit > 0) {
-        pills.push('<span class="sys-pill sys-timer">1手番 ' + sysFlags.turnTimeLimit + '秒制限モード</span>');
+        pills.push('<span class="sys-pill sys-timer">強制パス（1手番 ' + sysFlags.turnTimeLimit + '秒制限）</span>');
       }
       if (pills.length === 0) {
         bar.classList.add("hidden");
@@ -3841,6 +3865,7 @@
         timerDisp.textContent = "";
       }
     }
+    try { renderSystemStatusBar(); } catch (e) { }
 
     // --------- チュートリアルモーダル ---------
     function openTutorialModal() {
@@ -5430,6 +5455,7 @@
         nextVal = !Boolean(sysFlags[flagName]);
         sysFlags[flagName] = nextVal;
       }
+      saveSysFlagsCache();
       renderSystemStatusBar();
       renderGmAdminConsole();
       sendSafe({ action: "GM_UPDATE_SYSTEM_FLAGS", [flagName]: nextVal });
@@ -5439,6 +5465,7 @@
     function gmSetTurnLimit(secVal) {
       const v = parseInt(secVal) || 0;
       sysFlags.turnTimeLimit = v;
+      saveSysFlagsCache();
       renderSystemStatusBar();
       renderGmAdminConsole();
       sendSafe({ action: "GM_UPDATE_SYSTEM_FLAGS", turnTimeLimit: v });
@@ -7538,6 +7565,7 @@
           sysFlags.adsPaused = Boolean(msg.adsPaused);
           sysFlags.adsManualPaused = Boolean(msg.adsManualPaused);
           sysFlags.adsAutoPaused = Boolean(msg.adsAutoPaused);
+          saveSysFlagsCache();
           renderSystemStatusBar();
           if (!document.getElementById("shopModalBackdrop").classList.contains("hidden")) {
             renderShopModalBody();
@@ -7685,6 +7713,7 @@
             if ("rawPointMultiplier" in msg.metrics) sysFlags.rawPointMultiplier = Number(msg.metrics.rawPointMultiplier || 1.0);
             if ("pointEventLabel" in msg.metrics) sysFlags.pointEventLabel = msg.metrics.pointEventLabel || "";
             if ("pointEventExpiresAt" in msg.metrics) sysFlags.pointEventExpiresAt = msg.metrics.pointEventExpiresAt || "";
+            saveSysFlagsCache();
             renderSystemStatusBar();
           }
           renderGmAdminConsole();
