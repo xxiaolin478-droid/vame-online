@@ -2846,7 +2846,7 @@ async def get_meta():
 
 @app.websocket("/ws")
 async def websocket_endpoint(ws: WebSocket):
-    global maintenance_mode, double_points_mode, global_turn_time_limit, point_multiplier, point_event_label, ads_paused, ads_auto_paused
+    global maintenance_mode, double_points_mode, global_turn_time_limit, point_multiplier, point_event_label, point_event_expires_at, ads_paused, ads_auto_paused
     await ws.accept()
     client_id = ""
     is_gm_session = False
