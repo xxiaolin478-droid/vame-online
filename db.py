@@ -1803,6 +1803,9 @@ async def get_system_config() -> Dict[str, Any]:
         "point_event_label": "",
         "point_event_expires_at": "",
         "ads_paused": False,
+        "maintenance_mode": False,
+        "double_points_mode": False,
+        "turn_time_limit": 0,
     }
     if not raw:
         return default_cfg
@@ -1811,11 +1814,15 @@ async def get_system_config() -> Dict[str, Any]:
         if isinstance(parsed, dict):
             mult = float(parsed.get("point_multiplier", 1.0) or 1.0)
             mult = max(0.5, min(10.0, mult))
+            tlim = max(0, min(120, int(parsed.get("turn_time_limit", 0) or 0)))
             return {
                 "point_multiplier": mult,
                 "point_event_label": str(parsed.get("point_event_label", "") or "")[:40],
                 "point_event_expires_at": str(parsed.get("point_event_expires_at", "") or "")[:30],
                 "ads_paused": bool(parsed.get("ads_paused", False)),
+                "maintenance_mode": bool(parsed.get("maintenance_mode", False)),
+                "double_points_mode": bool(parsed.get("double_points_mode", False)),
+                "turn_time_limit": tlim,
             }
     except Exception:
         pass

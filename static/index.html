@@ -1974,11 +1974,53 @@
       object-fit: cover;
       flex-shrink: 0;
     }
+
+    .actor-card.dragging {
+      opacity: 0.45;
+      transform: scale(0.96);
+    }
+
+    .actor-card.field-card.drag-over {
+      border-color: #f59e0b !important;
+      background: #fef3c7 !important;
+      box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.35);
+      transform: scale(1.03);
+    }
+
+    .bgm-bar {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      margin-bottom: 8px;
+      font-size: 0.78rem;
+    }
+
+    .bgm-yt-wrap {
+      margin-top: 6px;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 1px solid #cbd5e1;
+      background: #0f172a;
+      position: relative;
+      width: 100%;
+      max-width: 360px;
+      aspect-ratio: 16 / 9;
+    }
+
+    .bgm-yt-wrap iframe {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
   </style>
 </head>
 
 <body>
   <div id="toastContainer" class="toast-container"></div>
+  <audio id="baseBgmAudio" src="/static/bgm.mp3" loop preload="none"></audio>
 
   <!-- ========== BANロックアウト画面 ========== -->
   <div id="banLockoutScreen" class="ban-overlay hidden"></div>
@@ -2072,11 +2114,16 @@
             <b>AI・再現AI（ゴースト）・限定イベント</b>：強さ%を指定する通常AIのほか、5回以上宣言したアニメの傾向を学習した自分やフレンドの再現AI、期間限定イベントのボスAIと対戦できます。</div>
         </div>
         <div class="tut-step">
-          <strong>5. 通知設定（オンライン・スマホ通知バー）</strong>
+          <strong>5. ホーム画面への追加・通知設定</strong>
+          <div class="tut-item"><b>iPhone /
+              iPad（Safari）</b>：画面下の<b>共有ボタン（□に↑）→「ホーム画面に追加」</b>でアイコンを作成し、Safariのタブを閉じて<b>ホーム画面の「声優カード」アイコンから起動</b>してから、右上の「通知ON」→「許可」を押してください（通常のSafariタブではiOSの仕様上Web通知が動きません）。
+          </div>
           <div class="tut-item">
-            画面右上の<b>「通知ON」</b>を押して許可すると、フレンドのログイン・フレンド申請・対戦ログのいいね・個別メッセージなどが届きます（設定はアカウントに保存され、再アクセス時も維持されます）。</div>
-          <div class="tut-item">サイトを閉じた状態でもスマホの通知バーに受け取りたい場合は、iPhone（iOS）では Safari の「共有 →
-            ホーム画面に追加」から開いたアプリ上で通知ONにしてください。プロフィール画面の「スマホ通知テスト送信」で動作確認できます。</div>
+            <b>Android（Chrome）</b>：右上のメニュー（︙）→<b>「ホーム画面に追加」または「アプリをインストール」</b>から追加でき、通知はそのままブラウザでも受け取れます。</div>
+          <div class="tut-item">
+            <b>届く通知</b>：フレンドのログイン・フレンド申請・対戦ログのいいね・個別メッセージなど（設定はアカウントに保存され、再アクセス時も維持されます）。プロフィール画面の「スマホ通知テスト送信」で動作確認できます。
+          </div>
+          <div class="tut-item">もし一度「ブロック／許可しない」を押した場合は、端末の「設定 ＞ 通知 ＞ 声優カード」またはブラウザのサイト設定から通知を許可し直してください。</div>
         </div>
         <div class="tut-step">
           <strong>6. 切断対策・チャット・音声通話・引き継ぎ</strong>
@@ -2453,6 +2500,9 @@
           </div>
         </div>
 
+        <!-- BGM設定バー（ロビー） -->
+        <div class="bgm-bar" id="lobbyBgmBar"></div>
+
         <!-- 音声通話バー（ロビー） -->
         <div class="voice-bar" id="lobbyVoiceBar">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -2644,6 +2694,7 @@
 
       <!-- リザルト画面の操作＆ホスト設定変更パネル -->
       <div id="resultActions" class="card-box hidden">
+        <div class="bgm-bar" id="resultBgmBar"></div>
         <div id="rematchSettingsWrapper" class="hidden">
           <button type="button" class="accordion-toggle" onclick="toggleRematchSettingsAccordion()">
             <span>次戦の設定を変更する</span>
@@ -3495,7 +3546,7 @@
               ? '<div id="adVidWrap_' + safeId + '" style="border-radius:6px;overflow:hidden;border:1px solid #e2e8f0;background:#0f172a;">' +
               '<video controls preload="metadata" playsinline src="/api/ad-video/' + encodeURIComponent(ad.adId || "") + '" ' + (ad.imageUrl ? ('poster="' + escapeHtml(ad.imageUrl) + '" ') : '') +
               'onerror="fallbackAdVideoToThumb(\'' + safeId + '\')" ' +
-              'style="width:100%;height:auto;max-height:360px;display:block;"></video>' +
+              'onplay="setAdPlaying(true)" onpause="setAdPlaying(false)" onended="setAdPlaying(false)" style="width:100%;height:auto;max-height:360px;display:block;"></video>' +
               '</div>'
               : (ad.imageUrl
                 ? '<a href="' + escapeHtml(ad.tweetUrl || "#") + '" target="_blank" rel="noopener noreferrer" title="タップして元のポストを開く" style="display:block;border-radius:6px;overflow:hidden;border:1px solid #e2e8f0;background:#f8fafc;">' +
@@ -5366,14 +5417,28 @@
     }
 
     function gmToggleSysFlag(flagName) {
-      const nextVal = !sysFlags[flagName];
+      let nextVal;
+      if (flagName === "adsPaused") {
+        nextVal = !Boolean(sysFlags.adsManualPaused);
+        sysFlags.adsManualPaused = nextVal;
+        sysFlags.adsPaused = Boolean(nextVal || sysFlags.adsAutoPaused);
+      } else {
+        nextVal = !Boolean(sysFlags[flagName]);
+        sysFlags[flagName] = nextVal;
+      }
+      renderSystemStatusBar();
+      renderGmAdminConsole();
       sendSafe({ action: "GM_UPDATE_SYSTEM_FLAGS", [flagName]: nextVal });
-      setTimeout(() => sendSafe({ action: "GM_GET_ADMIN_DATA" }), 200);
+      setTimeout(() => sendSafe({ action: "GM_GET_ADMIN_DATA" }), 250);
     }
 
     function gmSetTurnLimit(secVal) {
-      sendSafe({ action: "GM_UPDATE_SYSTEM_FLAGS", turnTimeLimit: parseInt(secVal) || 0 });
-      setTimeout(() => sendSafe({ action: "GM_GET_ADMIN_DATA" }), 200);
+      const v = parseInt(secVal) || 0;
+      sysFlags.turnTimeLimit = v;
+      renderSystemStatusBar();
+      renderGmAdminConsole();
+      sendSafe({ action: "GM_UPDATE_SYSTEM_FLAGS", turnTimeLimit: v });
+      setTimeout(() => sendSafe({ action: "GM_GET_ADMIN_DATA" }), 250);
     }
 
     function gmSendAnnouncement() {
@@ -5758,11 +5823,11 @@
 
     async function sendDesktopNotification(title, body, icon) {
       if (!("Notification" in window) || Notification.permission !== "granted" || !desktopNotifEnabled) return;
-      const safeIcon = (icon && !String(icon).startsWith("data:")) ? icon : "/icon.svg";
+      const safeIcon = (icon && !String(icon).startsWith("data:")) ? icon : "/icon-192.png";
       const opts = {
         body,
         icon: safeIcon,
-        badge: "/icon.svg",
+        badge: "/badge-96.png",
         tag: "va-notify-" + Date.now(),
         renotify: true,
         requireInteraction: true
@@ -6203,6 +6268,235 @@
         }
       }
       return true;
+    }
+
+    // --------- BGM・YouTubeリアルタイム共有 ---------
+    let currentRoomBgmState = { mode: "default", youtubeId: "", url: "", title: "", startedAt: 0, ended: false };
+    let localBgmMuted = localStorage.getItem("va_bgm_muted") === "1";
+    let adMediaPlaying = false;
+    let bgmYtInputOpen = false;
+    let bgmYtPlayer = null;
+    let bgmYtApiReady = false;
+    let bgmYtApiLoading = false;
+    let activeBgmYtId = "";
+    let draggingHandIdx = null;
+
+    function extractYoutubeIdClient(url) {
+      const m = String(url || "").trim().match(/(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^\s]*&)?v=|shorts\/|live\/|embed\/)|youtu\.be\/)([A-Za-z0-9_-]{11})/);
+      return m ? m[1] : "";
+    }
+
+    function setAdPlaying(isPlaying) {
+      adMediaPlaying = Boolean(isPlaying);
+      syncBaseBgmPlayback();
+    }
+
+    function toggleLocalBgmMute() {
+      localBgmMuted = !localBgmMuted;
+      localStorage.setItem("va_bgm_muted", localBgmMuted ? "1" : "0");
+      syncBaseBgmPlayback();
+      syncYoutubeBgmPlayer();
+      renderRoomBgmBar();
+    }
+
+    function toggleBgmYtInput() {
+      bgmYtInputOpen = !bgmYtInputOpen;
+      renderRoomBgmBar();
+    }
+
+    function setRoomBgmMode(mode) {
+      if (mode === "youtube") {
+        const inp = document.getElementById("bgmYtUrlInput");
+        const url = (inp && inp.value || "").trim();
+        if (!extractYoutubeIdClient(url)) {
+          alert("有効なYouTube URLを入力してください。");
+          return;
+        }
+        sendSafe({ action: "SET_ROOM_BGM", mode: "youtube", url });
+        bgmYtInputOpen = false;
+      } else {
+        sendSafe({ action: "SET_ROOM_BGM", mode });
+        if (mode !== "youtube") bgmYtInputOpen = false;
+      }
+    }
+
+    function syncBaseBgmPlayback() {
+      const audio = document.getElementById("baseBgmAudio");
+      if (!audio) return;
+      const ytActive = (currentRoomBgmState.mode === "youtube" && currentRoomBgmState.youtubeId && !currentRoomBgmState.ended);
+      const shouldPlay = !localBgmMuted && !adMediaPlaying && !ytActive && currentRoomBgmState.mode === "default" && Boolean(activeRoomId);
+      if (shouldPlay) {
+        audio.volume = 0.25;
+        const p = audio.play();
+        if (p && p.catch) p.catch(() => { });
+      } else {
+        try { audio.pause(); } catch (e) { }
+      }
+    }
+
+    function ensureYtIframeApi(cb) {
+      if (bgmYtApiReady && window.YT && window.YT.Player) {
+        cb();
+        return;
+      }
+      if (!bgmYtApiLoading) {
+        bgmYtApiLoading = true;
+        const prevReady = window.onYouTubeIframeAPIReady;
+        window.onYouTubeIframeAPIReady = () => {
+          bgmYtApiReady = true;
+          if (typeof prevReady === "function") try { prevReady(); } catch (e) { }
+          syncYoutubeBgmPlayer();
+        };
+        const s = document.createElement("script");
+        s.src = "https://www.youtube.com/iframe_api";
+        document.head.appendChild(s);
+      }
+    }
+
+    function syncYoutubeBgmPlayer() {
+      const st = currentRoomBgmState || {};
+      const shouldShow = (st.mode === "youtube" && st.youtubeId && !st.ended && Boolean(activeRoomId) && !localBgmMuted);
+      const hostWrapId = (state && state.phase === "RESULT") ? "resultBgmYtHost" : "lobbyBgmYtHost";
+      const hostEl = document.getElementById(hostWrapId);
+      if (!shouldShow) {
+        if (bgmYtPlayer && typeof bgmYtPlayer.stopVideo === "function") {
+          try { bgmYtPlayer.stopVideo(); } catch (e) { }
+        }
+        activeBgmYtId = "";
+        syncBaseBgmPlayback();
+        return;
+      }
+      syncBaseBgmPlayback();
+      if (!hostEl) return;
+      ensureYtIframeApi(() => {
+        const startSec = st.startedAt ? Math.max(0, Math.floor(Date.now() / 1000 - st.startedAt)) : 0;
+        if (bgmYtPlayer && activeBgmYtId === st.youtubeId) {
+          try { bgmYtPlayer.unMute(); bgmYtPlayer.playVideo(); } catch (e) { }
+          return;
+        }
+        hostEl.innerHTML = '<div id="bgmYtPlayerDiv"></div>';
+        activeBgmYtId = st.youtubeId;
+        try {
+          if (bgmYtPlayer && typeof bgmYtPlayer.destroy === "function") bgmYtPlayer.destroy();
+        } catch (e) { }
+        bgmYtPlayer = new YT.Player("bgmYtPlayerDiv", {
+          videoId: st.youtubeId,
+          playerVars: { autoplay: 1, controls: 1, start: startSec, playsinline: 1, rel: 0 },
+          events: {
+            onStateChange: (ev) => {
+              if (ev.data === YT.PlayerState.ENDED) {
+                currentRoomBgmState.ended = true;
+                bgmYtInputOpen = true;
+                sendSafe({ action: "ROOM_BGM_ENDED", youtubeId: st.youtubeId });
+                syncBaseBgmPlayback();
+                renderRoomBgmBar();
+              }
+            }
+          }
+        });
+      });
+    }
+
+    function applyBgmState(newState) {
+      if (!newState || typeof newState !== "object") return;
+      const prevEnded = Boolean(currentRoomBgmState.ended);
+      currentRoomBgmState = Object.assign({ mode: "default", youtubeId: "", url: "", title: "", startedAt: 0, ended: false }, newState);
+      if (currentRoomBgmState.mode === "youtube" && currentRoomBgmState.ended && !prevEnded) {
+        bgmYtInputOpen = true;
+      }
+      syncBaseBgmPlayback();
+      renderRoomBgmBar();
+      syncYoutubeBgmPlayer();
+    }
+
+    function renderRoomBgmBar() {
+      const lobbyEl = document.getElementById("lobbyBgmBar");
+      const resEl = document.getElementById("resultBgmBar");
+      if (!state) return;
+      const canEdit = (state.hostId === clientId || isGM) && (state.phase === "LOBBY" || state.phase === "RESULT");
+      const st = currentRoomBgmState || { mode: "default" };
+      const ytEnded = st.mode === "youtube" && st.ended;
+      const statusTxt = st.mode === "off" ? "OFF" : (st.mode === "youtube" ? (ytEnded ? "YouTube（再生終了）" : "YouTube共有再生中") : "基本BGM");
+      const showYtInput = canEdit && (bgmYtInputOpen || ytEnded);
+      const ytHostId = state.phase === "RESULT" ? "resultBgmYtHost" : "lobbyBgmYtHost";
+
+      let html = '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">' +
+        '<span>🎵 BGM: <strong>' + statusTxt + '</strong></span>' +
+        '<div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">' +
+        '<button type="button" class="btn btn-outline btn-xs" style="width:auto;" onclick="toggleLocalBgmMute()">' + (localBgmMuted ? "🔇 消音中" : "🔊 再生") + '</button>';
+      if (canEdit) {
+        html +=
+          '<button type="button" class="btn ' + (st.mode === "default" ? "btn-primary" : "btn-outline") + ' btn-xs" style="width:auto;" onclick="setRoomBgmMode(\'default\')">基本BGM</button>' +
+          '<button type="button" class="btn ' + (st.mode === "youtube" ? "btn-primary" : "btn-outline") + ' btn-xs" style="width:auto;" onclick="toggleBgmYtInput()">' + (showYtInput ? "YouTube▲" : "YouTube▼") + '</button>' +
+          '<button type="button" class="btn ' + (st.mode === "off" ? "btn-danger" : "btn-outline") + ' btn-xs" style="width:auto;" onclick="setRoomBgmMode(\'off\')">OFF</button>';
+      }
+      html += '</div></div>';
+
+      if (showYtInput) {
+        html += '<div class="inline-add-row" style="margin-top:6px;">' +
+          '<input type="text" id="bgmYtUrlInput" placeholder="YouTubeのURLを貼付（部屋全員で共有再生）" value="' + escapeHtml(ytEnded ? "" : (st.url || "")) + '" onkeydown="if(event.key===\'Enter\'){event.preventDefault();setRoomBgmMode(\'youtube\');}" />' +
+          '<button type="button" class="btn btn-primary btn-xs" style="width:auto;" onclick="setRoomBgmMode(\'youtube\')">再生共有</button>' +
+          '</div>';
+      }
+      if (st.mode === "youtube" && st.youtubeId && !st.ended && !localBgmMuted) {
+        html += '<div class="bgm-yt-wrap" id="' + ytHostId + '"></div>';
+      }
+      if (state.phase === "LOBBY" && lobbyEl) {
+        lobbyEl.innerHTML = html;
+        if (resEl) resEl.innerHTML = "";
+      } else if (state.phase === "RESULT" && resEl) {
+        resEl.innerHTML = html;
+        if (lobbyEl) lobbyEl.innerHTML = "";
+      }
+    }
+
+    // --------- カード ドラッグ＆ドロップ ---------
+    function onHandDragStart(ev, idx) {
+      draggingHandIdx = idx;
+      if (ev.dataTransfer) {
+        ev.dataTransfer.effectAllowed = "move";
+        ev.dataTransfer.setData("text/plain", String(idx));
+      }
+      ev.currentTarget.classList.add("dragging");
+    }
+    function onHandDragEnd(ev) {
+      ev.currentTarget.classList.remove("dragging");
+      document.querySelectorAll(".field-card.drag-over").forEach(el => el.classList.remove("drag-over"));
+    }
+    function onFieldDragOver(ev) {
+      if (draggingHandIdx === null) return;
+      ev.preventDefault();
+      if (ev.dataTransfer) ev.dataTransfer.dropEffect = "move";
+      ev.currentTarget.classList.add("drag-over");
+    }
+    function onFieldDragLeave(ev) {
+      ev.currentTarget.classList.remove("drag-over");
+    }
+    function onFieldDrop(ev, fIdx) {
+      ev.preventDefault();
+      ev.currentTarget.classList.remove("drag-over");
+      const rawIdx = (ev.dataTransfer && ev.dataTransfer.getData("text/plain")) || String(draggingHandIdx);
+      const hIdx = parseInt(rawIdx);
+      draggingHandIdx = null;
+      if (isNaN(hIdx) || !state || state.phase !== "PLAYING" || state.myPid < 0 || state.currentPid !== state.myPid) return;
+      const me = state.players[state.myPid];
+      if (!me || !me.hand[hIdx]) return;
+      selectedHandCard = me.hand[hIdx];
+      selectedFieldIdx = fIdx;
+      const isDeclareMode = Boolean(state.settings && state.settings.declareMode);
+      if (isDeclareMode) {
+        uiStep = "DECLARE_ANIME";
+        declareAnimeText = "";
+        renderGame();
+        return;
+      }
+      uiStep = "SELECT_FIELD";
+      renderGame();
+      sendSafe({
+        action: "CHECK_ANIME",
+        handCard: selectedHandCard,
+        fieldCard: state.field[fIdx]
+      });
     }
 
     function updateCreateRoomButtonState() {
@@ -7234,6 +7528,10 @@
           if (!document.getElementById("shopModalBackdrop").classList.contains("hidden")) {
             renderShopModalBody();
           }
+          const gmBd = document.getElementById("gmAdminModalBackdrop");
+          if (gmBd && !gmBd.classList.contains("hidden")) {
+            renderGmAdminConsole();
+          }
           return;
         }
         if (msg.type === "ANIME_ADS_UPDATE") {
@@ -7452,6 +7750,7 @@
           activeRoomId = "";
           sessionStorage.removeItem("va_active_room");
           state = null;
+          applyBgmState({ mode: "off", youtubeId: "", url: "", title: "", startedAt: 0, ended: false });
           resetSelection();
           closeMentionPopup();
           document.getElementById("gameView").classList.add("hidden");
@@ -7483,8 +7782,15 @@
           renderGame();
           return;
         }
+        if (msg.type === "BGM_STATE_UPDATE") {
+          applyBgmState(msg.bgmState);
+          return;
+        }
         if (msg.type === "STATE") {
           activeRoomId = msg.roomId;
+          if (msg.bgmState) {
+            currentRoomBgmState = Object.assign({ mode: "default", youtubeId: "", url: "", title: "", startedAt: 0, ended: false }, msg.bgmState);
+          }
           sessionStorage.setItem("va_active_room", activeRoomId);
           document.getElementById("homeError").textContent = "";
 
@@ -7821,6 +8127,7 @@
           refBtn.textContent = isRef ? "観戦審判中（解除）" : "観戦審判になる";
         }
 
+        renderRoomBgmBar(); syncBaseBgmPlayback(); syncYoutubeBgmPlayer();
         const ul = document.getElementById("lobbyMemberList");
         const memberParts = [];
         state.lobbyHumans.forEach(h => {
@@ -8012,7 +8319,8 @@
           const numBadge = canSelectField ? '<span class="key-badge">' + (idx + 1) + '</span>' : "";
           const selCls = (selectedFieldIdx === idx) ? "selected" : "";
           const updatedCls = (state.lastChangedFieldIdx === idx) ? "just-updated" : "";
-          return '<div class="actor-card field-card ' + updatedCls + ' ' + selCls + '" onclick="onSelectField(' + idx + ')">' + numBadge + escapeHtml(fc) + '</div>';
+          const dndFieldAttr = isMyTurn ? (' ondragover="onFieldDragOver(event)" ondragleave="onFieldDragLeave(event)" ondrop="onFieldDrop(event, ' + idx + ')"') : '';
+          return '<div class="actor-card field-card ' + updatedCls + ' ' + selCls + '" onclick="onSelectField(' + idx + ')"' + dndFieldAttr + '>' + numBadge + escapeHtml(fc) + '</div>';
         });
         fieldRow.innerHTML = fieldParts.join("");
       }
@@ -8171,6 +8479,7 @@
         animeArea.classList.remove("hidden");
 
         resultActions.classList.remove("hidden");
+        renderRoomBgmBar(); syncBaseBgmPlayback(); syncYoutubeBgmPlayer();
         const canRestart = state.hostId === clientId || isGM;
         document.getElementById("rematchBtn").classList.toggle("hidden", !canRestart);
         document.getElementById("rematchSettingsWrapper").classList.toggle("hidden", !canRestart);
@@ -8195,7 +8504,8 @@
           const handParts = me.hand.map((hc, idx) => {
             const numBadge = showHandNum ? '<span class="key-badge">' + (idx + 1) + '</span>' : "";
             const selCls = (selectedHandCard === hc) ? "selected" : "";
-            return '<div class="actor-card ' + selCls + '" onclick="onSelectHand(' + idx + ')">' + numBadge + escapeHtml(hc) + '</div>';
+            const dndHandAttr = (isMyTurn && uiStep !== "SELECT_DISCARD") ? (' draggable="true" ondragstart="onHandDragStart(event, ' + idx + ')" ondragend="onHandDragEnd(event)"') : '';
+            return '<div class="actor-card ' + selCls + '" onclick="onSelectHand(' + idx + ')"' + dndHandAttr + '>' + numBadge + escapeHtml(hc) + '</div>';
           });
           handRow.innerHTML = handParts.join("");
         }
@@ -8248,6 +8558,24 @@
           ctrlBtns.innerHTML =
             '<button class="btn btn-outline" onclick="resetSelection();renderGame();">[Esc] 解除</button>' +
             '<button class="btn btn-force" onclick="forcePlayWildcard()">[a] 未登録作品として強制出し</button>';
+        } else if (uiStep === "FORCE_PLAY_INPUT") {
+          const targetFieldName = state.field[selectedFieldIdx] || "";
+          stepTitle.textContent = "3. 強制出し（『" + selectedHandCard + "』×『" + targetFieldName + "』の作品名を入力）";
+          animeArea.innerHTML =
+            '<div class="declare-box">' +
+            '<div class="declare-input-row">' +
+            '<input type="text" id="forcePlayAnimeInput" placeholder="未登録のアニメ作品名を入力..." ' +
+            'onkeydown="if(event.key===\'Enter\'){event.preventDefault();submitForcePlayWithTitle();}" />' +
+            '<button type="button" class="btn btn-force btn-sm" style="width:auto;white-space:nowrap;" onclick="submitForcePlayWithTitle()">強制出し</button>' +
+            '</div>' +
+            '<div style="font-size:0.73rem;color:#64748b;margin-top:4px;">集計・データ追加の参考にするため作品名を入力してください</div>' +
+            '</div>';
+          animeArea.classList.remove("hidden");
+          ctrlBtns.innerHTML = '<button class="btn btn-outline" onclick="resetSelection();renderGame();">[Esc] 解除</button>';
+          setTimeout(() => {
+            const inp = document.getElementById("forcePlayAnimeInput");
+            if (inp) inp.focus();
+          }, 0);
         } else if (uiStep === "SELECT_DISCARD") {
           stepTitle.textContent = "捨てる手札を選択（1枚引きます）";
           ctrlBtns.innerHTML = '<button class="btn btn-outline" onclick="resetSelection();renderGame();">[Esc] キャンセル</button>';
@@ -8364,11 +8692,25 @@
     function forcePlayWildcard() {
       if (!state || state.phase !== "PLAYING" || state.myPid < 0 || state.currentPid !== state.myPid) return;
       if (!selectedHandCard || selectedFieldIdx === null) return;
+      uiStep = "FORCE_PLAY_INPUT";
+      renderGame();
+    }
+
+    function submitForcePlayWithTitle() {
+      if (!state || state.phase !== "PLAYING" || state.myPid < 0 || state.currentPid !== state.myPid) return;
+      if (!selectedHandCard || selectedFieldIdx === null) return;
+      const inp = document.getElementById("forcePlayAnimeInput");
+      const title = (inp ? inp.value : "").trim();
+      if (!title) {
+        alert("作品名を入力してください。");
+        if (inp) inp.focus();
+        return;
+      }
       sendSafe({
         action: "PLAY_CARD",
         handCard: selectedHandCard,
         fieldIdx: selectedFieldIdx,
-        anime: "",
+        anime: title,
         forcePlay: true
       });
       resetSelection();

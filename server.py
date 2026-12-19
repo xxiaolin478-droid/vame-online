@@ -149,6 +149,7 @@ point_event_label: str = ""
 ads_paused: bool = False
 ads_auto_paused: bool = False
 whisper_audit_logs: List[dict] = []
+last_friend_login_notify_ts: Dict[str, float] = {}
 
 print("Excelファイルを省メモリモードで読み込んでいます...")
 
@@ -372,6 +373,9 @@ async def on_startup():
         globals()["point_event_label"] = str(cfg.get("point_event_label", "") or "")
         globals()["point_event_expires_at"] = str(cfg.get("point_event_expires_at", "") or "")
         globals()["ads_paused"] = bool(cfg.get("ads_paused", False))
+        globals()["maintenance_mode"] = bool(cfg.get("maintenance_mode", False))
+        globals()["double_points_mode"] = bool(cfg.get("double_points_mode", False))
+        globals()["global_turn_time_limit"] = max(0, min(120, int(cfg.get("turn_time_limit", 0) or 0)))
         init_ads = await db.get_anime_ads()
         globals()["ads_auto_paused"] = (len(init_ads) >= MAX_ACTIVE_ANIME_ADS)
     except Exception as e:
@@ -1057,6 +1061,14 @@ class GameRoom:
         self.game_started_once: bool = False
         self.chat_messages: List[dict] = []
         self.voice_peers: Dict[str, dict] = {}
+        self.bgm_state: dict = {
+            "mode": "default",
+            "youtubeId": "",
+            "url": "",
+            "title": "",
+            "startedAt": 0.0,
+            "ended": False,
+        }
         self.ai_task_running: bool = False
         self.turn_timer_task: Optional[asyncio.Task] = None
         self.turn_deadline_ts: float = 0.0
@@ -1768,6 +1780,7 @@ class GameRoom:
             "lobbyHumans": self.lobby_humans,
             "aiConfigs": self.ai_configs,
             "voicePeers": list(self.voice_peers.values()),
+            "bgmState": dict(self.bgm_state),
             "myPid": my_pid,
             "turn": self.turn,
             "currentPid": self.current_pid,
@@ -1819,6 +1832,17 @@ class GameRoom:
     async def broadcast_voice_peers(self):
         payload = json.dumps(
             {"type": "VOICE_PEERS_UPDATE", "voicePeers": list(self.voice_peers.values())},
+            ensure_ascii=False,
+        )
+        for ws in list(self.connections.values()):
+            try:
+                await ws.send_text(payload)
+            except Exception:
+                pass
+
+    async def broadcast_bgm_only(self):
+        payload = json.dumps(
+            {"type": "BGM_STATE_UPDATE", "bgmState": dict(self.bgm_state)},
             ensure_ascii=False,
         )
         for ws in list(self.connections.values()):
@@ -2942,7 +2966,11 @@ async def websocket_endpoint(ws: WebSocket):
                                 h["equippedColor"] = user_rec.get("equipped_color", "gold")
                         await r.broadcast()
                     await broadcast_online_users()
-                    if is_first_login:
+                    now_login_ts = time.time()
+                    prev_notify_ts = last_friend_login_notify_ts.get(client_id, 0.0)
+                    was_online = bool(existing and existing.get("ws") is not None)
+                    if (is_first_login or not was_online) and (now_login_ts - prev_notify_ts >= 60.0):
+                        last_friend_login_notify_ts[client_id] = now_login_ts
                         await notify_friends_user_login(client_id, user_rec.get("name") or name, avatar, my_friends_list)
                     continue
 
@@ -4046,8 +4074,64 @@ async def websocket_endpoint(ws: WebSocket):
                         "point_event_label": point_event_label,
                         "point_event_expires_at": point_event_expires_at,
                         "ads_paused": ads_paused,
+                        "maintenance_mode": maintenance_mode,
+                        "double_points_mode": double_points_mode,
+                        "turn_time_limit": global_turn_time_limit,
                     })
                     await broadcast_system_status()
+                    continue
+
+                if action == "SET_ROOM_BGM" and current_room:
+                    if client_id == current_room.host_id or is_gm_session:
+                        if current_room.phase in ("LOBBY", "RESULT"):
+                            mode = str(data.get("mode", "default")).strip().lower()
+                            if mode not in ("default", "youtube", "off"):
+                                mode = "default"
+                            if mode == "youtube":
+                                raw_url = str(data.get("url", "")).strip()[:240]
+                                ym = YOUTUBE_URL_RE.match(raw_url)
+                                if not ym:
+                                    await ws.send_text(json.dumps({
+                                        "type": "ERROR",
+                                        "message": "有効なYouTube URLを入力してください。"
+                                    }, ensure_ascii=False))
+                                    continue
+                                yt_id = ym.group(1)
+                                current_room.bgm_state = {
+                                    "mode": "youtube",
+                                    "youtubeId": yt_id,
+                                    "url": raw_url,
+                                    "title": str(data.get("title", "")).strip()[:80],
+                                    "startedAt": time.time(),
+                                    "ended": False,
+                                }
+                            elif mode == "off":
+                                current_room.bgm_state = {
+                                    "mode": "off",
+                                    "youtubeId": "",
+                                    "url": "",
+                                    "title": "",
+                                    "startedAt": 0.0,
+                                    "ended": False,
+                                }
+                            else:
+                                current_room.bgm_state = {
+                                    "mode": "default",
+                                    "youtubeId": "",
+                                    "url": "",
+                                    "title": "",
+                                    "startedAt": 0.0,
+                                    "ended": False,
+                                }
+                            await current_room.broadcast_bgm_only()
+                    continue
+
+                if action == "ROOM_BGM_ENDED" and current_room:
+                    if current_room.bgm_state.get("mode") == "youtube" and not current_room.bgm_state.get("ended"):
+                        yt_id_chk = str(data.get("youtubeId", "")).strip()
+                        if not yt_id_chk or yt_id_chk == current_room.bgm_state.get("youtubeId"):
+                            current_room.bgm_state["ended"] = True
+                            await current_room.broadcast_bgm_only()
                     continue
 
                 if action == "GM_ROOM_CONTROL" and is_gm_session and current_room:
@@ -4584,13 +4668,18 @@ async def websocket_endpoint(ws: WebSocket):
                         asyncio.create_task(run_ai_turns_if_needed(current_room))
                     elif force_play or anime in current_room.find_common_anime(hand_card, target, pid):
                         if force_play:
-                            display_anime = "未登録作品（強制出し）"
+                            fp_anime = anime or "（強制出し・作品名未入力）"
+                            display_anime = f"{anime}（強制出し）" if anime else "未登録作品（強制出し）"
                             act_msg = f"{p['name']}: {hand_card} を {target} に重ね『{display_anime}』を宣言"
                             current_room.add_log(act_msg, actor_id=client_id, actor_name=p["name"])
                             current_room.set_last_snapshot_action(act_msg)
-                            p["usedAnime"].append(f"{hand_card}×{target}(未登録)")
-                            current_room._track_human_play(client_id, hand_card, target, "")
-                            asyncio.create_task(db.add_unregistered_log(hand_card, target, "（強制出し・作品名未入力）", p["name"]))
+                            if anime:
+                                current_room.used_anime.add(anime)
+                                p["usedAnime"].append(f"{anime}(強制出し)")
+                            else:
+                                p["usedAnime"].append(f"{hand_card}×{target}(未登録)")
+                            current_room._track_human_play(client_id, hand_card, target, anime)
+                            asyncio.create_task(db.add_unregistered_log(hand_card, target, fp_anime, p["name"]))
                         else:
                             r1 = get_first_character(anime, hand_card) or "？"
                             r2 = get_first_character(anime, target) or "？"
