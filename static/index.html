@@ -2189,6 +2189,9 @@
       <span>声優カードONLINE</span>
     </h1>
     <div class="header-right">
+      <button type="button" id="bgmToggleBtn" class="btn btn-outline btn-xs"
+        style="width:auto;color:#e2e8f0;border-color:#475569;background:transparent;padding:3px 7px;font-size:0.72rem;"
+        onclick="toggleLocalBgmMute()">BGM ON</button>
       <button type="button" id="notifToggleBtn" class="btn btn-outline btn-xs"
         style="width:auto;color:#e2e8f0;border-color:#475569;background:transparent;padding:3px 7px;font-size:0.72rem;"
         onclick="toggleDesktopNotifications()">通知OFF</button>
@@ -5004,6 +5007,7 @@
       sendSafe({
         action: "GM_ROOM_CONTROL",
         command,
+        roomId: activeRoomId || "",
         ...extra
       });
     }
@@ -5828,7 +5832,7 @@
         body,
         icon: safeIcon,
         badge: "/badge-96.png",
-        tag: "va-notify-" + Date.now(),
+        tag: "va-notify-" + Date.now() + "-" + Math.random().toString(36).slice(2, 6),
         renotify: true,
         requireInteraction: true
       };
@@ -5848,15 +5852,16 @@
       } catch (e) { }
     }
 
-    function showFriendLoginToast(name, avatar) {
+    function showFriendLoginToast(name, avatar, isGmAlert = false) {
+      const ttl = isGmAlert ? "プレイヤーログイン" : "フレンドログイン";
       showToast({
-        title: "フレンドログイン",
-        titleColor: "#86efac",
+        title: ttl,
+        titleColor: isGmAlert ? "#fde047" : "#86efac",
         body: escapeHtml(name) + " さんがログインしました",
         avatar
       });
       playNotificationSound();
-      sendDesktopNotification("フレンドログイン", name + " さんがログインしました", avatar);
+      sendDesktopNotification(ttl, name + " さんがログインしました", avatar);
     }
 
     function showChatToast(msgObj, channelLabel, isGlobal) {
@@ -6291,9 +6296,18 @@
       syncBaseBgmPlayback();
     }
 
+    function updateBgmToggleBtn() {
+      const btn = document.getElementById("bgmToggleBtn");
+      if (!btn) return;
+      btn.textContent = localBgmMuted ? "BGM OFF" : "BGM ON";
+      btn.style.borderColor = localBgmMuted ? "#64748b" : "#38bdf8";
+      btn.style.color = localBgmMuted ? "#94a3b8" : "#bae6fd";
+    }
+
     function toggleLocalBgmMute() {
       localBgmMuted = !localBgmMuted;
       localStorage.setItem("va_bgm_muted", localBgmMuted ? "1" : "0");
+      updateBgmToggleBtn();
       syncBaseBgmPlayback();
       syncYoutubeBgmPlayer();
       renderRoomBgmBar();
@@ -7660,6 +7674,19 @@
             rooms: msg.rooms || [],
             metrics: msg.metrics || {}
           };
+          if (msg.metrics) {
+            if ("maintenanceMode" in msg.metrics) sysFlags.maintenanceMode = Boolean(msg.metrics.maintenanceMode);
+            if ("doublePointsMode" in msg.metrics) sysFlags.doublePointsMode = Boolean(msg.metrics.doublePointsMode);
+            if ("turnTimeLimit" in msg.metrics) sysFlags.turnTimeLimit = parseInt(msg.metrics.turnTimeLimit) || 0;
+            if ("adsPaused" in msg.metrics) sysFlags.adsPaused = Boolean(msg.metrics.adsPaused);
+            if ("adsManualPaused" in msg.metrics) sysFlags.adsManualPaused = Boolean(msg.metrics.adsManualPaused);
+            if ("adsAutoPaused" in msg.metrics) sysFlags.adsAutoPaused = Boolean(msg.metrics.adsAutoPaused);
+            if ("pointMultiplier" in msg.metrics) sysFlags.pointMultiplier = Number(msg.metrics.pointMultiplier || 1.0);
+            if ("rawPointMultiplier" in msg.metrics) sysFlags.rawPointMultiplier = Number(msg.metrics.rawPointMultiplier || 1.0);
+            if ("pointEventLabel" in msg.metrics) sysFlags.pointEventLabel = msg.metrics.pointEventLabel || "";
+            if ("pointEventExpiresAt" in msg.metrics) sysFlags.pointEventExpiresAt = msg.metrics.pointEventExpiresAt || "";
+            renderSystemStatusBar();
+          }
           renderGmAdminConsole();
           return;
         }
@@ -7802,7 +7829,11 @@
           const prevVoiceKey = state ? JSON.stringify((state.voicePeers || []).map(p => [p.id, p.muted])) : "";
 
           const hasChatPayload = Array.isArray(msg.chatMessages);
+          const prevTurnPid = state ? state.currentPid : null;
           state = msg;
+          if (prevTurnPid !== null && prevTurnPid !== state.currentPid) {
+            resetSelection();
+          }
           if (!hasChatPayload) {
             state.chatMessages = prevChat;
           }
@@ -7867,6 +7898,7 @@
         if (!ws || ws.readyState !== WebSocket.OPEN) {
           initServiceWorker();
           updateNotifToggleBtn();
+          updateBgmToggleBtn();
           connectWebSocket();
         } else if (activeRoomId) {
           ws.send(JSON.stringify({

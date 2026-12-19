@@ -858,10 +858,9 @@ async def send_web_push_to_users(
 
 
 async def notify_friends_user_login(login_client_id: str, name: str, avatar: str, friend_ids: List[str]):
-    """フレンドがログインしたとき、オンライン中のフレンドへWS通知を送り、購読端末へWeb Pushを送信する"""
-    if not friend_ids:
-        return
+    """ログイン時にフレンド＆GM権限持ちへ即座にプッシュ通知（個別タグで上書き・貯め込み防止）を送る"""
     now_str = db.now_jst_full()
+    ts_tag = int(time.time())
     payload = json.dumps(
         {
             "type": "FRIEND_LOGIN_NOTIFY",
@@ -872,11 +871,8 @@ async def notify_friends_user_login(login_client_id: str, name: str, avatar: str
         },
         ensure_ascii=False,
     )
-    target_fids = []
-    for fid in friend_ids:
-        if fid == login_client_id:
-            continue
-        target_fids.append(fid)
+    target_fids = [fid for fid in dict.fromkeys(friend_ids or []) if fid and fid != login_client_id]
+    for fid in target_fids:
         u = connected_users.get(fid)
         ws = u.get("ws") if u else None
         if ws:
@@ -890,8 +886,50 @@ async def notify_friends_user_login(login_client_id: str, name: str, avatar: str
                 target_fids,
                 title="フレンドログイン",
                 body=f"{name} さんがログインしました",
-                tag=f"friend-login-{login_client_id}",
+                tag=f"friend-login-{login_client_id}-{ts_tag}",
                 url="/",
+                force_show=True,
+            )
+        )
+
+    # Notify ALL GM accounts on ANY player login
+    gm_ids_set = set(GM_ALLOWED_IDS or [])
+    try:
+        gm_ids_set.update(await db.get_registered_gm_ids())
+    except Exception:
+        pass
+    for cid, u in list(connected_users.items()):
+        if u.get("is_gm"):
+            gm_ids_set.add(cid)
+    target_gms = [gid for gid in gm_ids_set if gid and gid != login_client_id and gid not in target_fids]
+    if target_gms:
+        gm_payload = json.dumps(
+            {
+                "type": "FRIEND_LOGIN_NOTIFY",
+                "clientId": login_client_id,
+                "name": name,
+                "avatar": avatar,
+                "time": now_str,
+                "isGmAlert": True,
+            },
+            ensure_ascii=False,
+        )
+        for gid in target_gms:
+            u = connected_users.get(gid)
+            ws = u.get("ws") if u else None
+            if ws:
+                try:
+                    await ws.send_text(gm_payload)
+                except Exception:
+                    pass
+        asyncio.create_task(
+            send_web_push_to_users(
+                target_gms,
+                title="プレイヤーログイン",
+                body=f"{name} さんがログインしました（{now_str}）",
+                tag=f"gm-login-{login_client_id}-{ts_tag}",
+                url="/",
+                force_show=True,
             )
         )
 
@@ -1031,6 +1069,13 @@ def get_server_metrics() -> dict:
         "maintenanceMode": maintenance_mode,
         "doublePointsMode": double_points_mode,
         "turnTimeLimit": global_turn_time_limit,
+        "pointMultiplier": get_effective_point_multiplier(),
+        "pointEventLabel": point_event_label if get_effective_point_multiplier() > 1.0 else "",
+        "pointEventExpiresAt": point_event_expires_at,
+        "rawPointMultiplier": point_multiplier,
+        "adsPaused": bool(ads_paused or ads_auto_paused),
+        "adsManualPaused": bool(ads_paused),
+        "adsAutoPaused": bool(ads_auto_paused),
     }
 
 
@@ -2850,6 +2895,7 @@ async def websocket_endpoint(ws: WebSocket):
 
                     if check_gm_credentials(client_id, gm_key_attempt):
                         is_gm_session = True
+                        asyncio.create_task(db.register_gm_id(client_id))
 
                     user_rec = await db.get_or_create_user(client_id, name, record_login=is_first_login)
 
@@ -3181,6 +3227,7 @@ async def websocket_endpoint(ws: WebSocket):
                         is_gm_session = True
                         if client_id in connected_users:
                             connected_users[client_id]["is_gm"] = True
+                            asyncio.create_task(db.register_gm_id(client_id))
                         await ws.send_text(json.dumps({"type": "GM_VERIFIED", "ok": True}, ensure_ascii=False))
                         await broadcast_global_chat()
                         await broadcast_room_list()
@@ -4134,15 +4181,22 @@ async def websocket_endpoint(ws: WebSocket):
                             await current_room.broadcast_bgm_only()
                     continue
 
-                if action == "GM_ROOM_CONTROL" and is_gm_session and current_room:
+                if action == "GM_ROOM_CONTROL" and is_gm_session:
+                    req_rid = str(data.get("roomId", "")).strip() or connected_users.get(client_id, {}).get("room_id", "")
+                    target_room = current_room or (rooms.get(req_rid) if req_rid else None)
+                    if not target_room:
+                        continue
+                    current_room = target_room
                     cmd = str(data.get("command", "")).strip()
                     if cmd == "FORCE_SKIP_TURN" and current_room.phase == "PLAYING":
                         p = current_room.players[current_room.current_pid]
+                        endless_flag = bool(current_room.settings.get("endlessMode", False))
                         if p["hand"]:
                             discarded = p["hand"].pop(0)
-                            drawn = current_room.draw_card()
-                            if drawn:
-                                p["hand"].append(drawn)
+                            if not endless_flag:
+                                drawn = current_room.draw_card()
+                                if drawn:
+                                    p["hand"].append(drawn)
                             act_msg = f"GM権限: {p['name']} の手番を強制スキップ（{discarded}交換）"
                         else:
                             act_msg = f"GM権限: {p['name']} の手番を強制スキップ"

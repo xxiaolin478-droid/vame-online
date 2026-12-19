@@ -1833,6 +1833,26 @@ async def save_system_config(cfg: Dict[str, Any]):
     await set_system_kv("system_config", json.dumps(cfg, ensure_ascii=False))
 
 
+async def get_registered_gm_ids() -> List[str]:
+    raw = await get_system_kv("gm_client_ids")
+    if not raw:
+        return []
+    try:
+        arr = json.loads(raw)
+        return [str(x) for x in arr if x] if isinstance(arr, list) else []
+    except Exception:
+        return []
+
+
+async def register_gm_id(client_id: str):
+    if not client_id:
+        return
+    ids = await get_registered_gm_ids()
+    if client_id not in ids:
+        ids.append(client_id)
+        await set_system_kv("gm_client_ids", json.dumps(ids, ensure_ascii=False))
+
+
 async def get_tournament_entries() -> List[Dict[str, Any]]:
     raw = await get_system_kv("tournament_entries")
     if not raw:
