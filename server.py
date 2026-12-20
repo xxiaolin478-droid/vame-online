@@ -324,6 +324,38 @@ def get_db_common_animes(v1: str, v2: str) -> List[str]:
     return common_animes_db.get(s_key, [])
 
 
+async def online_presence_sweeper_loop():
+    while True:
+        await asyncio.sleep(10)
+        try:
+            now_ts = time.time()
+            stale_cids = []
+            for cid, u in list(connected_users.items()):
+                ws = u.get("ws")
+                if ws is None:
+                    continue
+                last_ts = float(u.get("last_ping_ts", now_ts))
+                if now_ts - last_ts > 22.0:
+                    stale_cids.append((cid, ws))
+            if stale_cids:
+                for cid, ws in stale_cids:
+                    u = connected_users.get(cid)
+                    if not u or u.get("ws") is not ws:
+                        continue
+                    try:
+                        await ws.close()
+                    except Exception:
+                        pass
+                    rid = u.get("room_id")
+                    if rid and rid in rooms:
+                        u["ws"] = None
+                    else:
+                        connected_users.pop(cid, None)
+                await broadcast_online_users()
+        except Exception:
+            pass
+
+
 async def background_maintenance_loop():
     external_url = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
     health_url = f"{external_url}/health" if external_url else ""
@@ -381,6 +413,7 @@ async def on_startup():
     except Exception as e:
         print(f"system_config読み込みエラー: {e}")
     asyncio.create_task(background_maintenance_loop())
+    asyncio.create_task(online_presence_sweeper_loop())
 
 
 @app.on_event("shutdown")
@@ -750,7 +783,20 @@ async def broadcast_room_list():
         await asyncio.gather(*tasks, return_exceptions=True)
 
 
-async def broadcast_online_users():
+async def _send_online_payload(cid: str, ws: WebSocket, payload: str) -> Optional[str]:
+    try:
+        await ws.send_text(payload)
+        return None
+    except Exception:
+        return cid
+
+
+async def broadcast_online_users(_retry: bool = False):
+    active_items = [
+        (u["id"], u["ws"])
+        for u in list(connected_users.values())
+        if u.get("ws") is not None
+    ]
     user_list = [
         {
             "id": u["id"],
@@ -761,17 +807,29 @@ async def broadcast_online_users():
             "bio": u.get("bio", ""),
             "status": get_user_status(u),
         }
-        for u in connected_users.values()
-        if u.get("ws") is not None
-    ]
-    payload = json.dumps({"type": "ONLINE_USERS", "users": user_list}, ensure_ascii=False)
-    tasks = [
-        _safe_ws_send(u["ws"], payload)
         for u in list(connected_users.values())
         if u.get("ws") is not None
     ]
-    if tasks:
-        await asyncio.gather(*tasks, return_exceptions=True)
+    payload = json.dumps({"type": "ONLINE_USERS", "users": user_list}, ensure_ascii=False)
+    if not active_items:
+        return
+    results = await asyncio.gather(
+        *[_send_online_payload(cid, ws, payload) for cid, ws in active_items],
+        return_exceptions=True,
+    )
+    removed_any = False
+    for (cid, ws), res in zip(active_items, results):
+        if res == cid or isinstance(res, Exception):
+            u = connected_users.get(cid)
+            if u and u.get("ws") is ws:
+                rid = u.get("room_id")
+                if rid and rid in rooms:
+                    u["ws"] = None
+                else:
+                    connected_users.pop(cid, None)
+                removed_any = True
+    if removed_any and not _retry:
+        await broadcast_online_users(_retry=True)
 
 
 async def broadcast_ghost_events():
@@ -1606,6 +1664,7 @@ class GameRoom:
 
         if len(new_voice_actors) < 4:
             new_voice_actors = list(dict.fromkeys(all_actors[:min(220, len(all_actors))] + self.custom_actors))
+            self.add_chat("system", "システム", "", "※ 使用カードが4枚未満だったため、一時的に現役環境（上位220枚）で開始しました", is_system=True)
 
         new_va_set = set(new_voice_actors)
         if not self.deck_initialized or new_va_set != self.voice_actors_set:
@@ -2864,6 +2923,8 @@ async def websocket_endpoint(ws: WebSocket):
                 action = data.get("action")
 
                 if action == "PING":
+                    if client_id and client_id in connected_users:
+                        connected_users[client_id]["last_ping_ts"] = time.time()
                     await ws.send_text('{"type":"PONG"}')
                     continue
 
@@ -2949,6 +3010,7 @@ async def websocket_endpoint(ws: WebSocket):
                         "ws": ws,
                         "room_id": room_id,
                         "is_gm": is_gm_session,
+                        "last_ping_ts": time.time(),
                     }
                     await broadcast_online_users()
 

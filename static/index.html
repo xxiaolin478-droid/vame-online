@@ -4409,7 +4409,7 @@
       } else {
         frs.forEach(u => {
           const onlineUser = onlineUsersList.find(o => o.id === u.clientId);
-          const isOnlineNow = Boolean(u.isOnline || onlineUser);
+          const isOnlineNow = Boolean(onlineUser);
           const rawLastLogin = u.lastLoginAt || u.last_login_at || u.lastLogin || "";
           const statusBadge = isOnlineNow
             ? '<span class="phase-badge phase-lobby">' + escapeHtml(u.status || (onlineUser && onlineUser.status) || "オンライン") + '</span>'
@@ -5555,7 +5555,6 @@
       const isHidden = body.classList.toggle("hidden");
       arrow.textContent = isHidden ? "▼" : "▲";
       if (!isHidden) {
-        rmSettingsDirty = true;
         renderFavoriteDecksQuickList();
         updateDeckConnectivityPreviews();
       }
@@ -6613,7 +6612,33 @@
       actorCoactorsMap = d.actorCoactors || {};
       allAnimesMaster = d.allAnimes || [];
       updateMaxActorCount();
-      selectTopActors(220);
+      let _restoredHomeActors = false;
+      try {
+        const _raw = localStorage.getItem("va_home_actors_v1");
+        if (_raw) {
+          const _parsed = JSON.parse(_raw);
+          const _masterSet = new Set(allActorsMaster);
+          const _customs = Array.isArray(_parsed.customActors)
+            ? _parsed.customActors.map(x => String(x).trim()).filter(x => x && !_masterSet.has(x))
+            : [];
+          const _validSet = new Set([...allActorsMaster, ..._customs]);
+          const _selected = Array.isArray(_parsed.selectedActors)
+            ? _parsed.selectedActors.map(x => String(x).trim()).filter(x => _validSet.has(x))
+            : [];
+          if (_selected.length >= 4) {
+            customActorsList = _customs;
+            selectedActorSet = new Set(_selected);
+            renderCustomActorChips();
+            updateMaxActorCount();
+            renderActorChecklist();
+            _restoredHomeActors = true;
+          }
+        }
+      } catch (e) { }
+      window._homeActorsReady = true;
+      if (!_restoredHomeActors) {
+        selectTopActors(220);
+      }
       if (state && state.phase === "PLAYING") {
         renderGame();
       }
@@ -6806,7 +6831,18 @@
       renderActorChecklist();
     }
 
+    function saveHomeActorsCache() {
+      if (!window._homeActorsReady) return;
+      try {
+        localStorage.setItem("va_home_actors_v1", JSON.stringify({
+          selectedActors: Array.from(selectedActorSet),
+          customActors: customActorsList.slice()
+        }));
+      } catch (e) { }
+    }
+
     function renderActorChecklist() {
+      saveHomeActorsCache();
       const filtered = getFilteredActors();
       const container = document.getElementById("actorChecklistContainer");
       document.getElementById("selectedActorCountSpan").textContent = selectedActorSet.size;
@@ -6844,6 +6880,7 @@
           selectedActorSet.delete(actorName);
         }
         target.parentElement.classList.toggle("checked", target.checked);
+        saveHomeActorsCache();
         document.getElementById("selectedActorCountSpan").textContent = selectedActorSet.size;
         updateDeck200Hint();
       }
@@ -7435,9 +7472,14 @@
           }));
         }
 
+        window._lastPongTs = Date.now();
         clearInterval(pingTimer);
         pingTimer = setInterval(() => {
           if (ws && ws.readyState === WebSocket.OPEN) {
+            if (Date.now() - (window._lastPongTs || Date.now()) > 16000) {
+              try { ws.close(); } catch (e) { }
+              return;
+            }
             ws.send('{"action":"PING"}');
           }
         }, 5000);
@@ -7458,7 +7500,7 @@
 
       ws.onmessage = (ev) => {
         const msg = JSON.parse(ev.data);
-        if (msg.type === "PONG") return;
+        if (msg.type === "PONG") { window._lastPongTs = Date.now(); return; }
 
         if (msg.type === "BANNED_LOCKOUT") {
           const banEl = document.getElementById("banLockoutScreen");
