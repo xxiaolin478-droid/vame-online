@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional, Set
 
 import openpyxl
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, PlainTextResponse, Response, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 import db
@@ -2901,6 +2901,52 @@ async def stream_ad_video(ad_id: str, request: Request):
 @app.get("/api/meta")
 async def get_meta():
     return Response(content=META_JSON_BYTES, media_type="application/json")
+
+
+@app.post("/api/deck-share")
+async def create_deck_share(req: Request):
+    try:
+        body = await req.json()
+    except Exception:
+        return JSONResponse({"error": "Invalid JSON"}, status_code=400)
+    raw_actors = body.get("a") if isinstance(body, dict) else None
+    raw_customs = body.get("c") if isinstance(body, dict) else []
+    if not isinstance(raw_actors, list):
+        return JSONResponse({"error": "a (actors list) is required"}, status_code=400)
+    actors = [str(x).strip() for x in raw_actors if str(x).strip()]
+    customs = [str(x).strip() for x in (raw_customs or []) if str(x).strip()] if isinstance(raw_customs, list) else []
+    if len(actors) < 4:
+        return JSONResponse({"error": "4枚以上のカードが必要です"}, status_code=400)
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    code = ""
+    for _ in range(10):
+        cand = "VADECK-" + "".join(random.choice(alphabet) for _ in range(6))
+        existing = await db.get_system_kv(f"deck_share:{cand}")
+        if not existing:
+            code = cand
+            break
+    if not code:
+        code = "VADECK-" + str(int(time.time()))[-6:]
+    await db.set_system_kv(
+        f"deck_share:{code}",
+        json.dumps({"a": actors, "c": customs, "ts": int(time.time())}, ensure_ascii=False),
+    )
+    return JSONResponse({"code": code, "count": len(actors)})
+
+
+@app.get("/api/deck-share/{code}")
+async def get_deck_share(code: str):
+    clean = str(code or "").strip().upper()
+    if not clean.startswith("VADECK-"):
+        clean = "VADECK-" + clean
+    raw = await db.get_system_kv(f"deck_share:{clean}")
+    if not raw:
+        return JSONResponse({"error": "デッキ共有コードが見つかりませんでした"}, status_code=404)
+    try:
+        data = json.loads(raw)
+        return JSONResponse({"a": data.get("a", []), "c": data.get("c", [])})
+    except Exception:
+        return JSONResponse({"error": "データの読み込みに失敗しました"}, status_code=500)
 
 
 @app.websocket("/ws")
