@@ -2434,7 +2434,7 @@
                             <div class="inline-add-row">
                                 <button type="button" class="btn btn-outline btn-xs"
                                     onclick="exportDeckShareCode(false)" style="white-space:nowrap;">コード発行</button>
-                                <input type="text" id="importDeckCodeInput" placeholder="VADECK:... を貼付"
+                                <input type="text" id="importDeckCodeInput" placeholder="VADECK-XXXXXX を貼付"
                                     onkeydown="if(event.key==='Enter'){event.preventDefault();importDeckShareCode(false);}" />
                                 <button type="button" class="btn btn-outline btn-xs"
                                     onclick="importDeckShareCode(false)">読込</button>
@@ -2800,7 +2800,7 @@
                             <div class="inline-add-row">
                                 <button type="button" class="btn btn-outline btn-xs" onclick="exportDeckShareCode(true)"
                                     style="white-space:nowrap;">コード発行</button>
-                                <input type="text" id="rmImportDeckCodeInput" placeholder="VADECK:... を貼付"
+                                <input type="text" id="rmImportDeckCodeInput" placeholder="VADECK-XXXXXX を貼付"
                                     onkeydown="if(event.key==='Enter'){event.preventDefault();importDeckShareCode(true);}" />
                                 <button type="button" class="btn btn-outline btn-xs"
                                     onclick="importDeckShareCode(true)">読込</button>
@@ -4044,7 +4044,7 @@
             }
             const matched = rawStr.match(/VADECK([012]):\s*([A-Za-z0-9+/=_\-\s]+)/);
             if (!matched) {
-                throw new Error("無効なデッキ共有コードです（VADECK0:/VADECK1:/VADECK2: で始まるコードを入力してください）。");
+                throw new Error("無効なデッキ共有コードです（VADECK-XXXXXX 形式のコードを入力してください）。");
             }
             const ver = matched[1];
             const bytes = _base64ToBytes(matched[2]);
