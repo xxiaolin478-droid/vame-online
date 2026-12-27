@@ -431,6 +431,39 @@ async def init_db():
                         CREATE INDEX IF NOT EXISTS idx_lobby_chat_ts ON lobby_chat_messages (created_ts DESC);
                     """)
                     await cur.execute("""
+                        CREATE TABLE IF NOT EXISTS room_chat_archive (
+                            msg_id TEXT PRIMARY KEY,
+                            room_id TEXT NOT NULL,
+                            room_name TEXT NOT NULL DEFAULT '',
+                            client_id TEXT NOT NULL,
+                            name TEXT NOT NULL,
+                            avatar TEXT NOT NULL DEFAULT '',
+                            text TEXT NOT NULL DEFAULT '',
+                            images_json TEXT NOT NULL DEFAULT '[]',
+                            to_client_id TEXT NOT NULL DEFAULT '',
+                            to_name TEXT NOT NULL DEFAULT '',
+                            is_system BOOLEAN NOT NULL DEFAULT FALSE,
+                            created_ts DOUBLE PRECISION NOT NULL
+                        );
+                    """)
+                    await cur.execute("""
+                        CREATE INDEX IF NOT EXISTS idx_room_chat_archive_ts ON room_chat_archive (created_ts DESC);
+                    """)
+                    await cur.execute("""
+                        CREATE TABLE IF NOT EXISTS voice_call_logs (
+                            log_id TEXT PRIMARY KEY,
+                            room_id TEXT NOT NULL,
+                            room_name TEXT NOT NULL DEFAULT '',
+                            client_id TEXT NOT NULL,
+                            name TEXT NOT NULL,
+                            event TEXT NOT NULL,
+                            created_ts DOUBLE PRECISION NOT NULL
+                        );
+                    """)
+                    await cur.execute("""
+                        CREATE INDEX IF NOT EXISTS idx_voice_call_logs_ts ON voice_call_logs (created_ts DESC);
+                    """)
+                    await cur.execute("""
                         CREATE TABLE IF NOT EXISTS direct_chat_messages (
                             msg_id TEXT PRIMARY KEY,
                             pair_key TEXT NOT NULL,
@@ -2114,10 +2147,14 @@ async def prune_old_chats():
             async with conn.cursor() as cur:
                 await cur.execute("DELETE FROM lobby_chat_messages WHERE created_ts < %s", (cutoff,))
                 await cur.execute("DELETE FROM direct_chat_messages WHERE created_ts < %s", (cutoff,))
+                await cur.execute("DELETE FROM room_chat_archive WHERE created_ts < %s", (cutoff,))
+                await cur.execute("DELETE FROM voice_call_logs WHERE created_ts < %s", (cutoff,))
         return
     db_data = _load_local_json()
     db_data["lobby_chat_messages"] = [m for m in db_data.get("lobby_chat_messages", []) if float(m.get("created_ts", 0)) >= cutoff]
     db_data["direct_chat_messages"] = [m for m in db_data.get("direct_chat_messages", []) if float(m.get("created_ts", 0)) >= cutoff]
+    db_data["room_chat_archive"] = [m for m in db_data.get("room_chat_archive", []) if float(m.get("created_ts", 0)) >= cutoff]
+    db_data["voice_call_logs"] = [m for m in db_data.get("voice_call_logs", []) if float(m.get("created_ts", 0)) >= cutoff]
     _save_local_json(db_data)
 
 
@@ -2482,7 +2519,162 @@ async def get_gm_chat_archive_7d(limit: int = 300) -> Dict[str, List[Dict[str, A
         d["fullTime"] = dt.strftime("%Y-%m-%d %H:%M:%S")
         return d
 
+    room_rows: List[Dict[str, Any]] = []
+    voice_rows: List[Dict[str, Any]] = []
+    if USE_POSTGRES:
+        if pool:
+            async with pool.connection() as conn:
+                async with conn.cursor() as cur:
+                    await cur.execute(
+                        "SELECT msg_id, room_id, room_name, client_id, name, avatar, text, images_json, to_client_id, to_name, is_system, created_ts "
+                        "FROM room_chat_archive WHERE created_ts >= %s ORDER BY created_ts DESC LIMIT %s",
+                        (cutoff_7d, limit),
+                    )
+                    room_rows = _rows_to_dicts(cur, await cur.fetchall())
+                    await cur.execute(
+                        "SELECT log_id, room_id, room_name, client_id, name, event, created_ts "
+                        "FROM voice_call_logs WHERE created_ts >= %s ORDER BY created_ts DESC LIMIT %s",
+                        (cutoff_7d, limit),
+                    )
+                    voice_rows = _rows_to_dicts(cur, await cur.fetchall())
+    else:
+        db_data = _load_local_json()
+        room_rows = sorted(
+            [m for m in db_data.get("room_chat_archive", []) if float(m.get("created_ts", 0)) >= cutoff_7d],
+            key=lambda x: float(x.get("created_ts", 0)),
+            reverse=True,
+        )[:limit]
+        voice_rows = sorted(
+            [v for v in db_data.get("voice_call_logs", []) if float(v.get("created_ts", 0)) >= cutoff_7d],
+            key=lambda x: float(x.get("created_ts", 0)),
+            reverse=True,
+        )[:limit]
+
+    jst = datetime.timezone(datetime.timedelta(hours=9))
+    def _fmt_room(r: Dict[str, Any]) -> Dict[str, Any]:
+        ts = float(r.get("created_ts", 0) or 0)
+        dt = datetime.datetime.fromtimestamp(ts, jst) if ts else datetime.datetime.now(jst)
+        try:
+            imgs = json.loads(r.get("images_json") or "[]")
+        except Exception:
+            imgs = []
+        return {
+            "msgId": r.get("msg_id", ""),
+            "roomId": r.get("room_id", ""),
+            "roomName": r.get("room_name", ""),
+            "clientId": r.get("client_id", ""),
+            "name": r.get("name", ""),
+            "text": r.get("text", ""),
+            "images": imgs if isinstance(imgs, list) else [],
+            "toClientId": r.get("to_client_id", ""),
+            "toName": r.get("to_name", ""),
+            "isSystem": bool(r.get("is_system", False)),
+            "ts": ts,
+            "fullTime": dt.strftime("%Y-%m-%d %H:%M:%S"),
+        }
+
+    def _fmt_voice(v: Dict[str, Any]) -> Dict[str, Any]:
+        ts = float(v.get("created_ts", 0) or 0)
+        dt = datetime.datetime.fromtimestamp(ts, jst) if ts else datetime.datetime.now(jst)
+        return {
+            "logId": v.get("log_id", ""),
+            "roomId": v.get("room_id", ""),
+            "roomName": v.get("room_name", ""),
+            "clientId": v.get("client_id", ""),
+            "name": v.get("name", ""),
+            "event": v.get("event", ""),
+            "ts": ts,
+            "fullTime": dt.strftime("%Y-%m-%d %H:%M:%S"),
+        }
+
     return {
         "lobby": [_fmt(r, False) for r in lobby_rows],
         "direct": [_fmt(r, True) for r in direct_rows],
+        "room": [_fmt_room(r) for r in room_rows],
+        "voiceLogs": [_fmt_voice(v) for v in voice_rows],
     }
+
+
+async def save_room_chat_msg(
+    msg_id: str,
+    room_id: str,
+    room_name: str,
+    client_id: str,
+    name: str,
+    avatar: str,
+    text: str,
+    images: Optional[List[str]] = None,
+    to_client_id: str = "",
+    to_name: str = "",
+    is_system: bool = False,
+):
+    import time as _time
+    ts = _time.time()
+    imgs_json = json.dumps((images or [])[:2], ensure_ascii=False)
+    if USE_POSTGRES:
+        if not pool:
+            return
+        async with pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    """
+                    INSERT INTO room_chat_archive
+                    (msg_id, room_id, room_name, client_id, name, avatar, text, images_json, to_client_id, to_name, is_system, created_ts)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (msg_id) DO NOTHING
+                    """,
+                    (msg_id, room_id, room_name, client_id, name, avatar or "", text or "", imgs_json, to_client_id or "", to_name or "", bool(is_system), ts),
+                )
+        return
+    db_data = _load_local_json()
+    arr = db_data.setdefault("room_chat_archive", [])
+    arr.append({
+        "msg_id": msg_id,
+        "room_id": room_id,
+        "room_name": room_name,
+        "client_id": client_id,
+        "name": name,
+        "avatar": avatar or "",
+        "text": text or "",
+        "images_json": imgs_json,
+        "to_client_id": to_client_id or "",
+        "to_name": to_name or "",
+        "is_system": bool(is_system),
+        "created_ts": ts,
+    })
+    cutoff = ts - CHAT_GM_RETENTION_SECONDS
+    db_data["room_chat_archive"] = [x for x in arr if float(x.get("created_ts", 0)) >= cutoff][-1000:]
+    _save_local_json(db_data)
+
+
+async def save_voice_call_log(room_id: str, room_name: str, client_id: str, name: str, event: str):
+    import time as _time, random as _random, string as _string
+    ts = _time.time()
+    log_id = f"vlog_{int(ts*1000)}_{''.join(_random.choices(_string.ascii_lowercase + _string.digits, k=5))}"
+    if USE_POSTGRES:
+        if not pool:
+            return
+        async with pool.connection() as conn:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    """
+                    INSERT INTO voice_call_logs (log_id, room_id, room_name, client_id, name, event, created_ts)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (log_id, room_id, room_name, client_id, name, event, ts),
+                )
+        return
+    db_data = _load_local_json()
+    arr = db_data.setdefault("voice_call_logs", [])
+    arr.append({
+        "log_id": log_id,
+        "room_id": room_id,
+        "room_name": room_name,
+        "client_id": client_id,
+        "name": name,
+        "event": event,
+        "created_ts": ts,
+    })
+    cutoff = ts - CHAT_GM_RETENTION_SECONDS
+    db_data["voice_call_logs"] = [x for x in arr if float(x.get("created_ts", 0)) >= cutoff][-1000:]
+    _save_local_json(db_data)

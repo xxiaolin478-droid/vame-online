@@ -1168,6 +1168,8 @@ class GameRoom:
         self.game_started_once: bool = False
         self.chat_messages: List[dict] = []
         self.voice_peers: Dict[str, dict] = {}
+        self.stealth_gm_connections: Dict[str, WebSocket] = {}
+        self.stealth_voice_ids: Set[str] = set()
         self.bgm_state: dict = {
             "mode": "default",
             "youtubeId": "",
@@ -1398,6 +1400,32 @@ class GameRoom:
                 msg_id, client_id, name, avatar, to_client_id, to_name, text, images or [], now_jst_str(), time.time(),
                 channel=f"部屋「{self.room_name}」"
             ))
+        try:
+            loop = asyncio.get_running_loop()
+            loop.create_task(db.save_room_chat_msg(
+                msg_id=msg_id,
+                room_id=self.room_id,
+                room_name=self.room_name,
+                client_id=client_id,
+                name=name,
+                avatar=avatar,
+                text=text,
+                images=(images or [])[:2],
+                to_client_id=to_client_id,
+                to_name=to_name,
+                is_system=is_system,
+            ))
+            if self.stealth_gm_connections:
+                _s_payload = json.dumps({
+                    "type": "GM_STEALTH_CHAT_UPDATE",
+                    "roomId": self.room_id,
+                    "roomName": self.room_name,
+                    "chatMessages": list(self.chat_messages[-120:]),
+                }, ensure_ascii=False)
+                for _g_cid, _g_ws in list(self.stealth_gm_connections.items()):
+                    loop.create_task(_safe_ws_send(_g_ws, _s_payload))
+        except Exception:
+            pass
         if len(self.chat_messages) > 250:
             self.chat_messages.pop(0)
 
@@ -1952,6 +1980,21 @@ class GameRoom:
                 await ws.send_text(payload)
             except Exception:
                 pass
+        if self.stealth_gm_connections:
+            gm_v_payload = json.dumps(
+                {
+                    "type": "GM_STEALTH_VOICE_PEERS",
+                    "roomId": self.room_id,
+                    "roomName": self.room_name,
+                    "voicePeers": list(self.voice_peers.values()),
+                },
+                ensure_ascii=False,
+            )
+            for _g_cid, _g_ws in list(self.stealth_gm_connections.items()):
+                try:
+                    await _g_ws.send_text(gm_v_payload)
+                except Exception:
+                    self.stealth_gm_connections.pop(_g_cid, None)
 
     async def broadcast_bgm_only(self):
         payload = json.dumps(
@@ -3561,6 +3604,13 @@ async def websocket_endpoint(ws: WebSocket):
                     u_info = connected_users.get(client_id, {})
                     v_name = u_info.get("name") or data.get("playerName") or "プレイヤー"
                     v_avatar = u_info.get("avatar") or ""
+                    if is_gm_session and data.get("stealth"):
+                        if joined:
+                            current_room.stealth_voice_ids.add(client_id)
+                        else:
+                            current_room.stealth_voice_ids.discard(client_id)
+                        continue
+                    was_in_voice = client_id in current_room.voice_peers
                     if joined:
                         current_room.voice_peers[client_id] = {
                             "id": client_id,
@@ -3568,22 +3618,32 @@ async def websocket_endpoint(ws: WebSocket):
                             "avatar": v_avatar,
                             "muted": muted,
                         }
+                        if not was_in_voice:
+                            asyncio.create_task(db.save_voice_call_log(current_room.room_id, current_room.room_name, client_id, v_name, "JOIN"))
                     else:
                         current_room.voice_peers.pop(client_id, None)
+                        if was_in_voice:
+                            asyncio.create_task(db.save_voice_call_log(current_room.room_id, current_room.room_name, client_id, v_name, "LEAVE"))
                     await current_room.broadcast_voice_peers()
                     continue
 
                 if action == "VOICE_SIGNAL" and current_room:
                     target_id = str(data.get("targetClientId", "")).strip()
                     sig_data = data.get("signal")
-                    if target_id and sig_data and target_id in current_room.connections:
+                    is_stealth_sig = bool(data.get("stealth", False))
+                    target_ws = current_room.connections.get(target_id)
+                    if not target_ws and is_stealth_sig:
+                        target_ws = current_room.stealth_gm_connections.get(target_id)
+                    if target_id and sig_data and target_ws:
                         try:
-                            await current_room.connections[target_id].send_text(
+                            await target_ws.send_text(
                                 json.dumps(
                                     {
                                         "type": "VOICE_SIGNAL",
                                         "fromClientId": client_id,
                                         "signal": sig_data,
+                                        "stealth": is_stealth_sig,
+                                        "roomId": current_room.room_id,
                                     },
                                     ensure_ascii=False,
                                 )
@@ -4031,6 +4091,66 @@ async def websocket_endpoint(ws: WebSocket):
                         "adPosted": True,
                         "message": f"「{anime_name}」の布教広告を3時間掲載しました！（-{ANIME_AD_COST}pt）",
                     }, ensure_ascii=False))
+                    continue
+
+                if action == "GM_STEALTH_JOIN_ROOM" and is_gm_session:
+                    rid = str(data.get("roomId", "")).strip()
+                    room = rooms.get(rid)
+                    if room:
+                        room.stealth_gm_connections[client_id] = ws
+                        await ws.send_text(
+                            json.dumps(
+                                {
+                                    "type": "GM_STEALTH_ROOM_STATE",
+                                    "roomId": room.room_id,
+                                    "roomName": room.room_name,
+                                    "phase": room.phase,
+                                    "chatMessages": list(room.chat_messages),
+                                    "voicePeers": list(room.voice_peers.values()),
+                                    "players": [
+                                        {"id": h["id"], "name": h["name"]}
+                                        for h in room.lobby_humans
+                                    ],
+                                },
+                                ensure_ascii=False,
+                            )
+                        )
+                    else:
+                        await ws.send_text(json.dumps({"type": "GM_STEALTH_ROOM_CLOSED", "roomId": rid}, ensure_ascii=False))
+                    continue
+
+                if action == "GM_STEALTH_LEAVE_ROOM" and is_gm_session:
+                    rid = str(data.get("roomId", "")).strip()
+                    if rid and rid in rooms:
+                        rooms[rid].stealth_gm_connections.pop(client_id, None)
+                        rooms[rid].stealth_voice_ids.discard(client_id)
+                    else:
+                        for _rm in rooms.values():
+                            _rm.stealth_gm_connections.pop(client_id, None)
+                            _rm.stealth_voice_ids.discard(client_id)
+                    continue
+
+                if action == "GM_STEALTH_VOICE_SIGNAL" and is_gm_session:
+                    rid = str(data.get("roomId", "")).strip()
+                    target_id = str(data.get("targetClientId", "")).strip()
+                    sig_data = data.get("signal")
+                    room = rooms.get(rid)
+                    if room and target_id and sig_data and target_id in room.connections:
+                        try:
+                            await room.connections[target_id].send_text(
+                                json.dumps(
+                                    {
+                                        "type": "VOICE_SIGNAL",
+                                        "fromClientId": client_id,
+                                        "signal": sig_data,
+                                        "stealth": True,
+                                        "roomId": room.room_id,
+                                    },
+                                    ensure_ascii=False,
+                                )
+                            )
+                        except Exception:
+                            pass
                     continue
 
                 if action == "GM_GET_ADMIN_DATA" and is_gm_session:
@@ -4919,6 +5039,11 @@ async def websocket_endpoint(ws: WebSocket):
                 traceback.print_exc()
 
     except WebSocketDisconnect:
+        if client_id:
+            for _rm in list(rooms.values()):
+                if _rm.stealth_gm_connections.get(client_id) is ws:
+                    _rm.stealth_gm_connections.pop(client_id, None)
+                    _rm.stealth_voice_ids.discard(client_id)
         if current_room and current_room.connections.get(client_id) is ws:
             del current_room.connections[client_id]
             if client_id in current_room.voice_peers:
