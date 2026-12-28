@@ -3361,6 +3361,7 @@ async def websocket_endpoint(ws: WebSocket):
                             ensure_ascii=False,
                         )
                     )
+                    await broadcast_room_list()
                     if target_id:
                         try:
                             ot_rec = await db.get_or_create_user(target_id)

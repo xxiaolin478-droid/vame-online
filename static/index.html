@@ -4660,6 +4660,27 @@
         }
 
         function sendFriendOp(targetClientId, op) {
+            if (op === "REMOVE" && myFriendsData && Array.isArray(myFriendsData.friends)) {
+                myFriendsData.friends = myFriendsData.friends.filter(f => f.clientId !== targetClientId);
+                updateChatTargetSelectors();
+                updateFriendBadge();
+                renderAiConfigs(false);
+                if (!document.getElementById("friendsModalBackdrop").classList.contains("hidden")) {
+                    renderFriendsModalContent();
+                }
+                renderRoomList(latestRoomsList);
+            } else if (op === "REJECT" && myFriendsData) {
+                if (Array.isArray(myFriendsData.incoming)) {
+                    myFriendsData.incoming = myFriendsData.incoming.filter(f => f.clientId !== targetClientId);
+                }
+                if (Array.isArray(myFriendsData.outgoing)) {
+                    myFriendsData.outgoing = myFriendsData.outgoing.filter(f => f.clientId !== targetClientId);
+                }
+                updateFriendBadge();
+                if (!document.getElementById("friendsModalBackdrop").classList.contains("hidden")) {
+                    renderFriendsModalContent();
+                }
+            }
             sendSafe({ action: "FRIEND_ACTION", targetClientId, op });
         }
 
@@ -6329,6 +6350,12 @@
                     if (!document.getElementById("profileModalBackdrop").classList.contains("hidden") && activeViewedProfile && activeViewedProfile.clientId === clientId) {
                         renderProfileModalContent(myProfileData, true);
                     }
+                    else if (!document.getElementById("profileModalBackdrop").classList.contains("hidden") && activeViewedProfile && activeViewedProfile.clientId) {
+                        renderProfileModalContent(activeViewedProfile, false);
+                    }
+                    if (typeof renderRmAiConfigs === "function" && state && (state.phase === "RESULT" || state.phase === "LOBBY")) {
+                        try { renderRmAiConfigs(null, false); } catch (e) { }
+                    }
                 };
                 img.src = e.target.result;
             };
@@ -7975,9 +8002,7 @@
                         if (!document.getElementById("friendsModalBackdrop").classList.contains("hidden")) {
                             renderFriendsModalContent();
                         }
-                        if (latestRoomsList.length > 0) {
-                            renderRoomList(latestRoomsList);
-                        }
+                        renderRoomList(latestRoomsList);
                     }
                     isGM = Boolean(msg.isGM);
                     document.getElementById("gmHeaderBadge").classList.toggle("hidden", !isGM);
