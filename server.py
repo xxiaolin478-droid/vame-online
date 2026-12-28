@@ -950,7 +950,7 @@ async def notify_friends_user_login(login_client_id: str, name: str, avatar: str
             target_fids,
             "フレンドログイン",
             f"{name} さんがログインしました",
-            f"friend-login-{login_client_id}-{ts_tag}",
+            f"login-{login_client_id}-{ts_tag}",
         ))
 
     # Notify ALL GM accounts on ANY player login
@@ -992,7 +992,7 @@ async def notify_friends_user_login(login_client_id: str, name: str, avatar: str
             target_gms,
             "プレイヤーログイン",
             f"{name} さんがログインしました（{now_str}）",
-            f"gm-login-{login_client_id}-{ts_tag}",
+            f"login-{login_client_id}-{ts_tag}",
         ))
 
 

@@ -6268,7 +6268,6 @@
                 avatar
             });
             playNotificationSound();
-            sendDesktopNotification(ttl, name + " さんがログインしました", avatar);
         }
 
         function showChatToast(msgObj, channelLabel, isGlobal) {
@@ -8214,7 +8213,7 @@
                     return;
                 }
                 if (msg.type === "FRIEND_LOGIN_NOTIFY") {
-                    showFriendLoginToast(msg.name, msg.avatar);
+                    showFriendLoginToast(msg.name, msg.avatar, Boolean(msg.isGmAlert));
                     return;
                 }
                 if (msg.type === "TEST_PUSH_RESULT") {
