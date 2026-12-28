@@ -1854,15 +1854,16 @@ class GameRoom:
         self.record_turn_snapshot()
         self.schedule_turn_timer()
 
-    def get_state_for_client(self, client_id: str, include_chat: bool = True, include_actors: bool = True) -> dict:
-        my_pid = next(
+    def get_state_for_client(self, client_id: str, include_chat: bool = True, include_actors: bool = True, is_stealth_gm: bool = False) -> dict:
+        my_pid = -1 if is_stealth_gm else next(
             (i for i, p in enumerate(self.players) if p["id"] == client_id and not p.get("leftRoom")),
             -1,
         )
         is_referee = client_id in self.referee_ids
 
         can_see_all_hands = (
-            self.phase == "RESULT"
+            is_stealth_gm
+            or self.phase == "RESULT"
             or my_pid < 0
             or is_referee
             or (0 <= my_pid < len(self.players) and self.players[my_pid]["finished"])
@@ -1902,6 +1903,7 @@ class GameRoom:
             "phase": self.phase,
             "matchCount": self.match_count,
             "canSeeAllHands": can_see_all_hands,
+            "isStealthGm": is_stealth_gm,
             "isTournament": self.is_tournament,
             "allowedTourneyIds": list(self.allowed_tourney_ids),
             "refereeIds": list(self.referee_ids),
@@ -1952,6 +1954,17 @@ class GameRoom:
             )
             for cid, ws in list(self.connections.items())
         ]
+        if self.stealth_gm_connections:
+            for g_cid, g_ws in list(self.stealth_gm_connections.items()):
+                tasks.append(
+                    _safe_ws_send(
+                        g_ws,
+                        json.dumps(
+                            self.get_state_for_client(g_cid, include_chat=True, include_actors=True, is_stealth_gm=True),
+                            ensure_ascii=False,
+                        ),
+                    )
+                )
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
         if full_sync:
@@ -1969,6 +1982,16 @@ class GameRoom:
                 await ws.send_text(payload)
             except Exception:
                 pass
+        for g_cid, g_ws in list(self.stealth_gm_connections.items()):
+            try:
+                visible = filter_chat_for_client(self.chat_messages, g_cid)
+                payload = json.dumps(
+                    {"type": "CHAT_UPDATE", "chatMessages": visible},
+                    ensure_ascii=False,
+                )
+                await g_ws.send_text(payload)
+            except Exception:
+                self.stealth_gm_connections.pop(g_cid, None)
 
     async def broadcast_voice_peers(self):
         payload = json.dumps(
@@ -4119,6 +4142,25 @@ async def websocket_endpoint(ws: WebSocket):
                         await ws.send_text(json.dumps({"type": "GM_STEALTH_ROOM_CLOSED", "roomId": rid}, ensure_ascii=False))
                     continue
 
+                if action == "GM_STEALTH_WATCH_ROOM" and is_gm_session:
+                    rid = str(data.get("roomId", "")).strip()
+                    room = rooms.get(rid)
+                    if not room:
+                        await ws.send_text(json.dumps({"type": "ERROR", "message": "選択したルームはすでに解散されました。"}, ensure_ascii=False))
+                        continue
+                    for _rm in rooms.values():
+                        if _rm.room_id != rid:
+                            _rm.stealth_gm_connections.pop(client_id, None)
+                            _rm.stealth_voice_ids.discard(client_id)
+                    room.stealth_gm_connections[client_id] = ws
+                    await ws.send_text(
+                        json.dumps(
+                            room.get_state_for_client(client_id, include_chat=True, include_actors=True, is_stealth_gm=True),
+                            ensure_ascii=False,
+                        )
+                    )
+                    continue
+
                 if action == "GM_STEALTH_LEAVE_ROOM" and is_gm_session:
                     rid = str(data.get("roomId", "")).strip()
                     if rid and rid in rooms:
@@ -4128,6 +4170,8 @@ async def websocket_endpoint(ws: WebSocket):
                         for _rm in rooms.values():
                             _rm.stealth_gm_connections.pop(client_id, None)
                             _rm.stealth_voice_ids.discard(client_id)
+                    if bool(data.get("returnHome", False)):
+                        await ws.send_text('{"type":"LEFT_ROOM_OK"}')
                     continue
 
                 if action == "GM_STEALTH_VOICE_SIGNAL" and is_gm_session:
